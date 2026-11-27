@@ -670,8 +670,8 @@ HELD = {'dumbbell', 'bandhands', 'bandanchor', 'bandanchor1', 'bandfeet', 'stick
 
 
 def grips(s_):
-    """Hand s_ holds something (render_mannequin.grips): a handle prop, a cane on that side, a band/towel/stick end."""
-    if PROPS & HELD or 'cane' + s_ in PROPS:
+    """Hand s_ holds something (render_mannequin.grips): a handle prop, a cane/dumbbell on that side, a band/towel/stick end."""
+    if PROPS & HELD or 'dumbbell' + s_ in PROPS or 'cane' + s_ in PROPS:
         return True
     return any(p_.startswith(('band-', 'towel-', 'stick-', 'stickend-', 'stickfloor-')) and 'h' + s_ in p_.split('-')[1:]
                for p_ in PROPS)
@@ -1627,7 +1627,7 @@ def end_pt(f, code):
     k, s = code[0], code[1]
     if k == 'h':
         return grip(f, s)
-    if k == 'f':
+    if k in ('f', 'u', 'd'):
         return foot_pt(f, s)
     if k == 'a':
         return shin_pt(f, s, 0.07)
@@ -1642,7 +1642,7 @@ def end_pt(f, code):
 
 def end3(fr, code):
     k, s = code[0], code[1]
-    b = {'h': 'hand', 'f': 'foot', 'a': 'foot', 'k': 'knee', 's': 'arm', 'e': 'elbow'}[k] + s
+    b = {'h': 'hand', 'f': 'foot', 'u': 'foot', 'd': 'foot', 'a': 'foot', 'k': 'knee', 's': 'arm', 'e': 'elbow'}[k] + s
     return jp(fr, b)
 
 
@@ -1888,6 +1888,18 @@ if 'table' in PROPS and not BOXES and VIRT:
         bits.append(rect(x, yn + th, x + th * 0.7, FL, CHAIR_DK))
     solid_layer('mesa', bits)
     DONE.add('table')
+for te in sorted(p for p in PROPS if p in ('tableelbowL', 'tableelbowR')):
+    s_ = te[-1]
+    el_pts = [drawn(f, 'cang tay ' + s_) for f in range(N)]
+    hx = float(np.median([p[0] for p in el_pts]))
+    yn = float(np.median([p[1] for p in el_pts])) + 0.03 * K
+    x0, x1 = hx - 0.1 * K, hx + 0.35 * K
+    th = max(8.0, 0.04 * K)
+    bits = [rect(x0, yn - FAR * 0.5, x1, yn, CHAIR_TOP), rrect(x0, yn, x1, yn + th, 2, CHAIR)]
+    for x in (x0 + 0.04 * K, x1 - 0.04 * K - th * 0.7):
+        bits.append(rect(x, yn + th, x + th * 0.7, FL, CHAIR_DK))
+    solid_layer('mesa', bits)
+    DONE.add(te)
 
 # --- walls
 WALL_X = None
@@ -2042,9 +2054,10 @@ if 'waistball' in PROPS:
     rb = 0.1 * K
     ps = [grip(f, 'R' if f < N / 2 else 'L') for f in range(N)]
     moving_layer('bola', [ellipse(0, 0, rb, rb, BALL_C, False)], ps, at=NEAR_TOP, r_track=rb)
-if 'dumbbell' in PROPS:
+db_sides = [s for s in 'LR' if 'dumbbell' in PROPS or 'dumbbell' + s in PROPS]
+if db_sides:
     # a hammer-grip dumbbell: the bar runs thumb-to-little-finger through the fist, a plate on each side
-    for s in 'LR':
+    for s in db_sides:
         pts = _fist_pts[s]
         g = HG[s]
         half = float(np.abs((pts - FIST_C[s]) @ g['tl']).max())
@@ -2333,14 +2346,15 @@ for pp in [p for p in PROPS if p.startswith('pball-')]:
 for wp in [p for p in PROPS if p.startswith('wallpress-')]:
     _, end, dr = wp.split('-')
     rb = 0.11 * K
+    part_r = 0.06 * K if end[0] == 'k' else 0.0
     sgn = {'F': 1, 'B': -1}.get(dr, 0)
     pts = [end_pt(f, end) for f in range(N)]
-    ps = [p + np.array([sgn * rb, 0.0]) for p in pts]
+    ps = [p + np.array([sgn * (rb + part_r), 0.0]) for p in pts]
     if sgn:
         # the wall touches the ball where the hand presses it most of the time (a planted hand holds one line; the
         # odd frame reaching past it must not push the wall away from the ball)
         far_x = float(np.percentile([p[0] * sgn for p in pts], 75)) * sgn
-        wx = far_x + sgn * 2 * rb
+        wx = far_x + sgn * (2 * rb + part_r)
         solid_layer('parede', [rect(wx, FL - 2.2 * K, wx + sgn * 14, FL, WALL_C)])
     moving_layer('bola', [ellipse(0, 0, rb, rb, BALL_C, False)], ps, at=NEAR_TOP if end[1] == 'R' else 'giay L 2', r_track=rb)
 for wa in [p for p in PROPS if p.startswith('wallat-')]:

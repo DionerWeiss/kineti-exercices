@@ -241,6 +241,7 @@ def qang4(A, B):
 def settle(ex, F, lift):
     """Bake frames 1..F so contacts hold (see above). Returns {data_path: [F x n] values} to key."""
     seated, loop = ex.get('seated'), not ex.get('once')
+    anchor_pelvis = ex.get('anchor') == 'pelvis'
     Ms, shift, hips_loc, anchored, resting = [], [], [], [], []
     off, prev = np.zeros(2), None
     for f in range(1, F + 1):                     # pass 1: the keyed pose, re-grounded, resting parts pinned
@@ -252,7 +253,7 @@ def settle(ex, F, lift):
         za = above(V + [*off, 0])                 # height above the ground under each vertex
         dz = max(0, SEAT - V[PELVIS, 2].min() if seated else lift.evaluate(f) - za[BODY].min())
         z = za + dz
-        on = PELVIS & (z < SEAT + NEAR) if seated else STILL & (z < NEAR)
+        on = PELVIS & (z < SEAT + NEAR) if seated else PELVIS & (z < NEAR) if anchor_pelvis else STILL & (z < NEAR)
         if prev is not None and (common := on & prev[0]).any():
             off = (prev[1][common] - V[common, :2]).mean(0)
         prev = on, V[:, :2] + off

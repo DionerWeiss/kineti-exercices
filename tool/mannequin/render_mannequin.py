@@ -12,7 +12,8 @@ import sys
 
 import bpy
 import numpy as np
-from mathutils import Matrix, Vector
+from bpy_extras import anim_utils
+from mathutils import Matrix, Quaternion, Vector
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import plant_hands  # noqa: E402
@@ -166,6 +167,13 @@ def palm(side):
     return c + (tip - c) * 0.45
 
 
+def palm_normal(side):
+    """Inward-facing world-space normal out of palm `side` (towards a held object)."""
+    pb = arm.pose.bones['hand' + side]
+    R_h = (arm.matrix_world @ pb.matrix).to_3x3().normalized() @ pb.bone.matrix_local.to_3x3().inverted()
+    return (R_h @ Vector((-1.0, 0.0, 0.0) if side == 'L' else (1.0, 0.0, 0.0))).normalized()
+
+
 # --- set
 bpy.ops.mesh.primitive_plane_add(size=400)
 FLOOR = bpy.context.object
@@ -189,7 +197,11 @@ def floor_tiles(on):
 BED_TOP = 0.5  # with a bed, the mattress top is the mannequin's floor and the room floor sits this far below
 MATTC = mat('mattress', '#F1F4F8', 0.9)
 BANDC = mat('band', '#FF6D00', 0.5)
-SWISSC = mat('swiss', '#5B8DEF', 0.35)
+SWISSC = mat('swiss', '#5B8DEF', 0.34)
+_, _sp = principled(SWISSC)
+for _nm, _val in (('Coat Weight', 0.25), ('Coat Roughness', 0.12)):
+    if _nm in _sp.inputs:
+        _sp.inputs[_nm].default_value = _val
 MATC = mat('mat', '#B9C6D6', 0.9)
 CHAIRC = mat('chair', '#A0AEC0', 0.7)
 STEPC = mat('step', '#8E9BAE', 0.6)
@@ -197,6 +209,10 @@ STEPTOP = mat('steptop', '#3D4A5C', 0.85)
 WALLC = mat('wall', '#E8ECF1', 0.95)
 ROLLC = mat('roll', '#7FB7AE', 0.8)
 BALLC = mat('ball', '#F2A65A', 0.45)
+_, _bp = principled(BALLC)
+for _nm, _val in (('Coat Weight', 0.15), ('Coat Roughness', 0.20)):
+    if _nm in _bp.inputs:
+        _bp.inputs[_nm].default_value = _val
 CUFFC = mat('cuff', '#3D4A5C', 0.7)
 DBC = mat('db', '#46505E', 0.4)
 STICKC = mat('stick', '#3F6E8C', 0.5)
@@ -365,9 +381,14 @@ def band_end(e):
     s = e[1]
     if e[0] == 'h':
         return palm(s)
-    if e[0] == 'f':  # round the ball of the foot
+    if e[0] in ('f', 'u', 'd'):  # round the ball of the foot (u: sole surface, d: dorsal top of forefoot)
         a, t = bone_head('foot' + s), foot_tip(s)
-        return a + (t - a) * 0.75
+        pt = a + (t - a) * 0.75
+        if e[0] in ('u', 'd'):
+            pb = arm.pose.bones['foot' + s]
+            R = (arm.matrix_world @ pb.matrix).to_3x3().normalized() @ pb.bone.matrix_local.to_3x3().inverted()
+            pt = pt + R @ Vector((0, 0, -0.048 if e[0] == 'u' else 0.035))
+        return pt
     if e[0] == 'a':
         return bone_head('foot' + s)
     if e[0] == 's':  # round the back, behind the shoulder (standing)
@@ -413,7 +434,7 @@ def support_ball(kind, f0, f1, name):
     def anchor():
         if part == 'ballback':
             n_, s_ = bone_head('neck'), bone_head('spine')
-            return n_ + (s_ - n_) * 0.3
+            return n_ + (s_ - n_) * 0.48
         if part == 'ballfeet':
             ends = {s_: bone_head('foot' + s_) for s_ in 'LR'}
         elif part == 'ballarms':
@@ -427,12 +448,14 @@ def support_ball(kind, f0, f1, name):
     sb.data.materials.append(SWISSC)
     bpy.ops.object.shade_smooth()
     temp.append(sb)
-    T = np.linspace(-0.5, 0.5, 101)
+    T = np.linspace(-0.35, 0.20, 56) if part == 'ballback' else np.linspace(-0.5, 0.5, 101)
     worst_float, worst_pen, pts = 0.0, 0.0, []
+    locs, scales = [], []
     for f in range(f0, f1 + 1):
         scene.frame_set(f)
-        if part == 'ballhands' and f > f0:  # hands resting on it: the ball stays put (one may lift off)
-            sb.keyframe_insert('location', frame=f)
+        if part == 'ballhands' and side is None and f > f0:  # two-hand rest: the ball stays put (one may lift off)
+            locs.append(locs[-1].copy())
+            scales.append(scales[-1])
             continue
         A, hp = anchor(), bone_head('hips')
         d = np.array([A.x - hp.x, A.y - hp.y])
@@ -442,16 +465,62 @@ def support_ball(kind, f0, f1, name):
         C[:, 2] = SWISS_R
         V = body_np()
         cl = np.array([np.sqrt(((V - c) ** 2).sum(1)).min() for c in C]) - SWISS_R
-        # the nearest spot, going outward from the part, where the ball no longer cuts into the body
-        free = np.flatnonzero((T >= -0.05) & (cl >= -0.006))
-        k = free[0] if len(free) else cl.argmax()
-        worst_float, worst_pen = max(worst_float, cl[k]), min(worst_pen, cl[k])
-        if os.environ.get('BALL_DEBUG') and cl[k] > 0.02:
-            print('BALLF', name, f, round(float(cl[k]), 3), 't', round(float(T[k]), 2))
-        sb.location = Vector(C[k])
+        # the nearest spot, going outward from the part (or centered for ballback), where the ball avoids cutting in
+        if part == 'ballback':
+            free = np.flatnonzero(cl >= -0.008)
+            k = int(min(free, key=lambda idx: abs(T[idx]))) if len(free) else int(cl.argmax())
+        else:
+            cl_min = 0.005 if (part == 'ballhands' and side is not None) else -0.006
+            free = np.flatnonzero((T >= -0.05) & (cl >= cl_min))
+            k = int(free[0]) if len(free) else int(cl.argmax())
+        sz, eff_cl = 1.0, float(cl[k])
+        if eff_cl < -0.008:
+            for cand in (0.94, 0.88, 0.82):
+                xy_c = 1.0 + (1.0 - cand) * 0.25
+                c_sq = np.array([C[k, 0], C[k, 1], SWISS_R * cand])
+                d_norm = np.sqrt((((V - c_sq) / np.array([xy_c, xy_c, cand])) ** 2).sum(1)).min() - SWISS_R
+                sz, eff_cl = cand, float(d_norm)
+                if d_norm >= -0.008:
+                    break
+        xy_s = 1.0 + (1.0 - sz) * 0.25
+        loc_f = Vector((C[k, 0], C[k, 1], SWISS_R * sz))
+        sc_f = (xy_s, xy_s, sz)
+        if part == 'ballback':
+            up = max(0.0, min(1.0, (bone_head('neck').z - bone_head('hips').z - 0.15) / 0.25))
+            if up > 0.0:
+                seat_loc = Vector((hp.x, hp.y + 0.03, SWISS_R * 0.84))
+                seat_sc = (1.04, 1.04, 0.84)
+                loc_f = loc_f.lerp(seat_loc, up)
+                sc_f = tuple(sc_f[idx] * (1.0 - up) + seat_sc[idx] * up for idx in range(3))
+        worst_float, worst_pen = max(worst_float, eff_cl), min(worst_pen, eff_cl)
+        if os.environ.get('BALL_DEBUG') and eff_cl > 0.02:
+            print('BALLF', name, f, round(float(eff_cl), 3), 't', round(float(T[k]), 2))
+        locs.append(loc_f)
+        scales.append(sc_f)
+    if len(locs) >= 7 and not (part == 'ballhands' and side is None):
+        wt = (0.15, 0.20, 0.30, 0.20, 0.15)
+        closed = (locs[-1] - locs[0]).length < 0.05
+        n_l = len(locs)
+        sm_locs, sm_scs = [], []
+        for idx in range(n_l):
+            acc_l = Vector((0.0, 0.0, 0.0))
+            acc_s = [0.0, 0.0, 0.0]
+            for o, w_ in zip((-2, -1, 0, 1, 2), wt):
+                j = (idx + o) % (n_l - 1) if closed else min(max(idx + o, 0), n_l - 1)
+                acc_l += locs[j] * w_
+                for c_i in range(3):
+                    acc_s[c_i] += scales[j][c_i] * w_
+            sm_locs.append(acc_l)
+            sm_scs.append(tuple(acc_s))
+        locs, scales = sm_locs, sm_scs
+    for idx, f in enumerate(range(f0, f1 + 1)):
+        sb.location = locs[idx]
+        sb.scale = scales[idx]
         sb.keyframe_insert('location', frame=f)
+        sb.keyframe_insert('scale', frame=f)
         if (f - f0) % 3 == 0:
-            pts += [sb.location + Vector(v) * SWISS_R for v in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1))]
+            pts += [locs[idx] + Vector((v[0] * scales[idx][0], v[1] * scales[idx][1], v[2] * scales[idx][2])) * SWISS_R
+                    for v in ((1, 0, 0), (-1, 0, 0), (0, 1, 0), (0, -1, 0), (0, 0, 1))]
     scene.frame_set(f0)
     print('BALL', name, kind, 'float', round(float(worst_float), 3), 'pen', round(float(worst_pen), 3))
     return pts
@@ -466,12 +535,31 @@ if bg is None:
     wo = next((n for n in world.node_tree.nodes if n.type == 'OUTPUT_WORLD'), None) or world.node_tree.nodes.new('ShaderNodeOutputWorld')
     world.node_tree.links.new(bg.outputs[0], wo.inputs['Surface'])
 bg.inputs['Color'].default_value = lin('#EEF1F5')
-bg.inputs['Strength'].default_value = 0.85
+bg.inputs['Strength'].default_value = 0.82
 
 bpy.ops.object.light_add(type='SUN')
 sun = bpy.context.object
-sun.data.energy, sun.data.angle = 1.9, math.radians(25)
-sun.rotation_euler = (math.radians(40), math.radians(15), math.radians(-30))
+sun.data.energy, sun.data.angle = 1.55, math.radians(32)
+sun.data.color = (1.0, 0.985, 0.96)
+sun.rotation_euler = (math.radians(38), math.radians(15), math.radians(-30))
+
+bpy.ops.object.light_add(type='AREA', location=(-2.6, -2.8, 1.9))
+fill_light = bpy.context.object
+fill_light.data.energy = 45.0
+fill_light.data.size = 3.0
+fill_light.data.color = (0.92, 0.96, 1.0)
+if hasattr(fill_light.data, 'use_shadow'):
+    fill_light.data.use_shadow = False
+fill_light.rotation_euler = (math.radians(72), 0.0, math.radians(-42))
+
+bpy.ops.object.light_add(type='AREA', location=(1.8, 2.6, 2.3))
+rim_light = bpy.context.object
+rim_light.data.energy = 35.0
+rim_light.data.size = 2.4
+rim_light.data.color = (1.0, 1.0, 1.0)
+if hasattr(rim_light.data, 'use_shadow'):
+    rim_light.data.use_shadow = False
+rim_light.rotation_euler = (math.radians(122), 0.0, math.radians(32))
 bpy.ops.object.camera_add()
 cam = bpy.context.object
 scene.camera = cam
@@ -500,8 +588,8 @@ HELD = {'dumbbell', 'bandhands', 'bandanchor', 'bandanchor1', 'bandfeet', 'stick
 
 
 def grips(props, s):
-    """Whether hand s (L/R) holds something: a handle prop, a cane on that side, or a band/towel/stick end at h<s>."""
-    if props & HELD or 'cane' + s in props:
+    """Whether hand s (L/R) holds something: a handle prop, a cane/dumbbell on that side, or a band/towel/stick end at h<s>."""
+    if props & HELD or 'dumbbell' + s in props or 'cane' + s in props:
         return True
     return any(p_.startswith(('band-', 'towel-', 'stick-', 'stickend-', 'stickfloor-')) and 'h' + s in p_.split('-')[1:]
                for p_ in props)
@@ -563,6 +651,110 @@ def prop_hands(act, props):
     return sorted(out)
 
 
+def organic_motion(act, support, props):
+    """Subtle circular smoothing + breathing + neck follow-through on non-planted upper body for natural human feel."""
+    if not getattr(act, 'slots', None):
+        return act
+    f0_, f1_ = (int(round(v)) for v in act.frame_range)
+    N = f1_ - f0_ + 1
+    if N < 12:
+        return act
+    act = act.copy()
+    bag = anim_utils.action_get_channelbag_for_slot(act, act.slots[0])
+    if bag is None:
+        return act
+    upper_bones = ['spine', 'neck']
+    for sd in 'LR':
+        if sd not in support:
+            upper_bones += ['arm' + sd, 'elbow' + sd, 'hand' + sd]
+
+    def read_q(bname):
+        dp = f'pose.bones["{bname}"].rotation_quaternion'
+        fcs = [bag.fcurves.find(dp, index=k) for k in range(4)]
+        if any(fc is None or len(fc.keyframe_points) < N for fc in fcs):
+            return None
+        qs = [Quaternion([fc.keyframe_points[i].co[1] for fc in fcs]).normalized() for i in range(N)]
+        for i in range(1, N):
+            if qs[i].dot(qs[i - 1]) < 0:
+                qs[i] = -qs[i]
+        return fcs, qs
+
+    def smooth_q(qs, passes=1):
+        closed = qs[0].dot(qs[-1]) > 0.999
+        wt = (0.12, 0.22, 0.32, 0.22, 0.12)
+        cur = list(qs)
+        for _ in range(passes):
+            nxt = []
+            for i in range(N):
+                acc = Vector((0.0, 0.0, 0.0, 0.0))
+                ref_q = cur[i]
+                for o, w_ in zip((-2, -1, 0, 1, 2), wt):
+                    j = (i + o) % (N - 1) if closed else min(max(i + o, 0), N - 1)
+                    qj = cur[j]
+                    if qj.dot(ref_q) < 0:
+                        qj = -qj
+                    acc += Vector((qj.w, qj.x, qj.y, qj.z)) * w_
+                qn = Quaternion(acc).normalized()
+                if nxt and qn.dot(nxt[-1]) < 0:
+                    qn = -qn
+                nxt.append(qn)
+            if closed:
+                nxt[-1] = nxt[0].copy()
+            cur = nxt
+        return cur
+
+    def write_q(fcs, qs):
+        for i in range(N):
+            q = qs[i]
+            for k, val in enumerate((q.w, q.x, q.y, q.z)):
+                fcs[k].keyframe_points[i].co[1] = val
+
+    sp_data = None
+    nk_data = None
+    for bname in upper_bones:
+        res = read_q(bname)
+        if not res:
+            continue
+        fcs, qs = res
+        qs = smooth_q(qs, passes=2 if bname in ('spine', 'neck') else 1)
+        if bname == 'spine':
+            for i in range(N):
+                ang = math.radians(0.55) * math.sin(2.0 * math.pi * (i / max(N - 1, 1)))
+                qs[i] = (qs[i] @ Quaternion((1.0, 0.0, 0.0), ang)).normalized()
+                if i > 0 and qs[i].dot(qs[i - 1]) < 0:
+                    qs[i] = -qs[i]
+            sp_data = (fcs, qs)
+        elif bname == 'neck':
+            nk_data = (fcs, qs)
+        write_q(fcs, qs)
+
+    if sp_data and nk_data:
+        _, sp_qs = sp_data
+        nk_fcs, nk_qs = nk_data
+        closed = nk_qs[0].dot(nk_qs[-1]) > 0.999 and sp_qs[0].dot(sp_qs[-1]) > 0.999
+        mean_v = Vector((0.0, 0.0, 0.0, 0.0))
+        for q in sp_qs:
+            q_ = -q if q.dot(sp_qs[0]) < 0 else q
+            mean_v += Vector((q_.w, q_.x, q_.y, q_.z))
+        q_mean = Quaternion(mean_v).normalized()
+        q_mean_inv = q_mean.inverted()
+        new_nk = []
+        for i in range(N):
+            j = (i - 2) % (N - 1) if closed else max(0, i - 2)
+            dq = (sp_qs[j] @ q_mean_inv).normalized()
+            if dq.w < 0:
+                dq = -dq
+            follow = Quaternion().slerp(dq, 0.12)
+            qn = (follow @ nk_qs[i]).normalized()
+            if new_nk and qn.dot(new_nk[-1]) < 0:
+                qn = -qn
+            new_nk.append(qn)
+        if closed:
+            new_nk[-1] = new_nk[0].copy()
+        write_q(nk_fcs, new_nk)
+    return act
+
+
 for job in JOBS:
     parts = job.split(':')
     name, view = parts[0], parts[1]
@@ -576,9 +768,11 @@ for job in JOBS:
     support = {}
     if AVATAR:  # flat palms where a hand bears on the floor (plant_hands.py); measured with open hands
         if body.data.shape_keys:
-            body.data.shape_keys.animation_data_clear()
+            if body.data.shape_keys.animation_data:
+                body.data.shape_keys.animation_data.action = None
             for k_ in body.data.shape_keys.key_blocks[1:]:
-                k_.value = 0.0
+                if k_.name.startswith('grip_'):
+                    k_.value = 0.0
         set_a = lambda a: to_act(a) if a else setattr(ad, 'action', None)  # noqa: E731
         gr0 = json.loads(act['ground']) if 'ground' in act else None
         act, target = plant_hands.reground(scene, arm, body, act, gr0, set_a, ref=REF)
@@ -590,19 +784,51 @@ for job in JOBS:
                                              ground=gr0, flat=prop_hands(act, props), pin_sides=support_hands(act, props))
             if not os.environ.get('NOUNCLIP'):
                 act = plant_hands.unclip_arms(scene, arm, body, act, set_a, support)
+        act = organic_motion(act, support, props)
     to_act(act)
     f0, f1 = (int(round(v)) for v in act.frame_range)
     scene.frame_start, scene.frame_end = f0, f1
     if AVATAR and body.data.shape_keys:  # the avatar's hands (fit_avatar.py grip keys): closed on what they hold,
-        # a loose fist when running, open and flat on a floor support, relaxed otherwise
-        body.data.shape_keys.animation_data_clear()
-        relax = 0.75 if any(k in name for k in RUN) else 0.3
+        # a loose fist when running, curved around balls, open and flat on a floor support, relaxed otherwise
+        if body.data.shape_keys.animation_data:
+            body.data.shape_keys.animation_data.action = None
+        relax = 0.75 if any(k in name for k in RUN) else 0.28
+        has_throw_h = any(p_.startswith('throw-h') for p_ in props)
         for s_ in 'LR':
             k_ = body.data.shape_keys.key_blocks.get('grip_' + s_)
             if not k_:
                 continue
             if grips(props, s_):
                 k_.value = 1.0
+            elif 'waistball' in props:
+                wb_d = []
+                for f_ in range(f0, f1 + 1):
+                    scene.frame_set(f_)
+                    wb_d.append((palm('L') - palm('R')).length)
+                n_wb = max(f1 - f0, 1)
+                idx_back = min(range(int(0.30 * n_wb), int(0.70 * n_wb) + 1), key=lambda k_: wb_d[k_])
+                front_cands = [k_ for k_ in range(len(wb_d)) if k_ <= int(0.20 * n_wb) or k_ >= int(0.80 * n_wb)]
+                idx_front = min(front_cands, key=lambda k_: wb_d[k_]) if front_cands else 0
+                u_back = idx_back / n_wb
+                u_front = idx_front / n_wb
+                for f_ in range(f0, f1 + 1):
+                    u_ = (f_ - f0) / n_wb
+                    df_u = ((u_ - u_front + 0.5) % 1.0) - 0.5
+                    db_u = u_ - u_back
+                    if abs(df_u) <= 0.05 or abs(db_u) <= 0.05:
+                        val_ = 0.34
+                    elif 0.0 < ((u_ - u_front) % 1.0) < ((u_back - u_front) % 1.0):
+                        t_r = min(max((min(abs(df_u), abs(db_u)) - 0.05) / 0.04, 0.0), 1.0)
+                        val_ = (0.34 + (0.38 - 0.34) * t_r) if s_ == 'R' else (0.34 + (0.22 - 0.34) * t_r)
+                    else:
+                        t_l = min(max((min(abs(df_u), abs(db_u)) - 0.05) / 0.04, 0.0), 1.0)
+                        val_ = (0.34 + (0.22 - 0.34) * t_l) if s_ == 'R' else (0.34 + (0.38 - 0.34) * t_l)
+                    k_.value = val_
+                    k_.keyframe_insert('value', frame=f_)
+            elif 'heldball' in props or has_throw_h:
+                k_.value = 0.48
+            elif any(p_.startswith(('wallpress-h' + s_, 'ballhands' + s_, 'tableball' + s_)) for p_ in props) or 'ballhands' in props or 'tableball' in props:
+                k_.value = 0.18
             elif s_ in support:
                 for f_, w_ in zip(range(f0, f1 + 1), support[s_]):
                     k_.value = relax * (1 - float(w_))
@@ -799,8 +1025,9 @@ for job in JOBS:
             parent_to_bone(o, 'knee' + s)
             to_act(act)
             temp.append(o)
-    if 'dumbbell' in props:
-        for s in ('L', 'R'):
+    db_sides = [s for s in ('L', 'R') if 'dumbbell' in props or 'dumbbell' + s in props]
+    if db_sides:
+        for s in db_sides:
             to_rest()
             c = palm(s) + Vector((0, 0, 0.005))
             parts_ = [cyl(c, 0.014, 0.16, 'x', DBC)]
@@ -816,14 +1043,19 @@ for job in JOBS:
         ball['qa_held'] = True  # squeezed between the knees
         ball.data.materials.append(BALLC)
         bpy.ops.object.shade_smooth()
+        ball.rotation_mode = 'QUATERNION'
         temp.append(ball)
         for f in range(f0, f1 + 1):
             scene.frame_set(f)
             kl, kr = bone_head('kneeL'), bone_head('kneeR')
-            gap = (kl - kr).length - 0.094  # knee balls are 0.047 in radius
-            ball.location = (kl + kr) / 2 + Vector((0, 0.06, 0))
-            ball.scale = (max(0.6, gap / 0.2), 1.08, 1.08)
+            dvec = kl - kr
+            gap = max(0.05, dvec.length - 0.132)
+            if dvec.length > 1e-4:
+                ball.rotation_quaternion = Vector((1, 0, 0)).rotation_difference(dvec.normalized())
+            ball.location = (kl + kr) / 2 + Vector((0, 0.04, 0))
+            ball.scale = (max(0.32, min(1.0, gap / 0.2)), 1.0, 1.0)
             ball.keyframe_insert('location', frame=f)
+            ball.keyframe_insert('rotation_quaternion', frame=f)
             ball.keyframe_insert('scale', frame=f)
 
     if 'table' in props:  # a table under the hand(s) that stay put; it extends away from the body
@@ -853,12 +1085,37 @@ for job in JOBS:
         for sx in (-1, 1):
             for sy in (-1, 1):
                 box((c.x + sx * (lx / 2 - 0.05), c.y + sy * (ly / 2 - 0.05), (top - 0.04) / 2), (0.04, 0.04, top - 0.04), CHAIRC)
+    for te in sorted(p_ for p_ in props if p_ in ('tableelbowL', 'tableelbowR')):  # small side table under an elbow
+        sd = te[-1]
+        scene.frame_set(f0)
+        el, pm = bone_head('elbow' + sd), palm(sd)
+        hp = bone_head('hips')
+        out_x = 1.0 if el.x >= hp.x else -1.0
+        top = min(el.z - 0.048, pm.z - 0.042)
+        w_, dpt = 0.42, 0.50
+        c = Vector((el.x + out_x * (w_ / 2 - 0.06), (el.y + pm.y) / 2 - 0.04, 0.0))
+        box((c.x, c.y, top - 0.02), (w_, dpt, 0.04), CHAIRC)
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                box((c.x + sx * (w_ / 2 - 0.05), c.y + sy * (dpt / 2 - 0.05), (top - 0.04) / 2), (0.04, 0.04, top - 0.04), CHAIRC)
     if 'wallback' in props:  # wall touching the back over the whole motion (wall squat)
         box((0, bhi.y + 0.055, 1.2), (1.4, 0.1, 2.4), WALLC)['noframe'] = True
     if 'wallball' in props:  # wall behind the back, exercise ball between the lower back and the wall
         BR = 0.3
-        spine0 = bone_head('spine')
-        wall_y = spine0.y + 0.12 + 2 * BR
+        back_ys, sp_locs = [], []
+        for f in range(f0, f1 + 1):
+            scene.frame_set(f)
+            sp = bone_head('spine')
+            V_f = body_np()
+            tb_f = V_f[(np.abs(V_f[:, 2] - (sp.z + 0.08)) < 0.05) & (np.abs(V_f[:, 0] - sp.x) < 0.14)]
+            by_f = float(tb_f[:, 1].max()) if len(tb_f) else sp.y + 0.10
+            back_ys.append(by_f)
+            sp_locs.append(sp.copy())
+        if len(back_ys) >= 7:
+            wt_wb = (0.15, 0.20, 0.30, 0.20, 0.15)
+            n_w = len(back_ys)
+            back_ys = [sum(back_ys[(idx + o) % (n_w - 1)] * w_ for o, w_ in zip((-2, -1, 0, 1, 2), wt_wb)) for idx in range(n_w)]
+        wall_y = max(back_ys) + 2 * BR - 0.012
         box((0, wall_y + 0.05, 1.2), (1.4, 0.1, 2.4), WALLC)['noframe'] = True
         bpy.ops.mesh.primitive_uv_sphere_add(radius=BR, segments=48, ring_count=24)
         sb = bpy.context.object
@@ -866,8 +1123,16 @@ for job in JOBS:
         bpy.ops.object.shade_smooth()
         sb.rotation_mode = 'QUATERNION'
         temp.append(sb)
-        animate([(sb, lambda: Matrix.Translation(Vector((bone_head('spine').x, wall_y - BR, bone_head('spine').z + 0.08))))],
-                f0, f1)
+        for idx, f in enumerate(range(f0, f1 + 1)):
+            by_f = back_ys[idx]
+            sp = sp_locs[idx]
+            sy = max(0.84, min(1.0, (wall_y - by_f) / (2 * BR)))
+            s_xz = 1.0 + (1.0 - sy) * 0.25
+            sb.location = Vector((sp.x, (by_f + wall_y) / 2, sp.z + 0.08))
+            sb.scale = (s_xz, sy, s_xz)
+            sb.keyframe_insert('location', frame=f)
+            sb.keyframe_insert('scale', frame=f)
+        scene.frame_set(f0)
 
     # Elastic bands, re-placed on every frame.
     if 'bandhands' in props:  # held between the hands
@@ -980,6 +1245,13 @@ for job in JOBS:
     if 'marks' in props:  # dots on the floor where a foot is put down away from where it started
         def sole(s):
             return (bone_head('foot' + s) + foot_tip(s)) / 2
+        scene.frame_set(f0)
+        h_start = bone_head('hips')
+        scene.frame_set(f1)
+        walk_dv = bone_head('hips') - h_start
+        walk_dv.z = 0
+        tiles = (-2, -1, 0, 1, 2) if 'walk' in props and walk_dv.length > 0.15 else (0,)
+        placed = []
         for s in 'LR':
             scene.frame_set(f0)
             p0 = sole(s)
@@ -993,8 +1265,12 @@ for job in JOBS:
                     else:
                         spots.append([q])
             for sp_ in spots:
-                c = sum(sp_, Vector()) / len(sp_)
-                cyl((c.x, c.y, 0.003), 0.075, 0.006, 'z', MARKC)['noframe'] = True
+                c0 = sum(sp_, Vector()) / len(sp_)
+                for k_ in tiles:
+                    c = c0 + walk_dv * k_
+                    if not any((c.xy - p_.xy).length < 0.08 for p_ in placed):
+                        placed.append(c)
+                        cyl((c.x, c.y, 0.003), 0.075, 0.006, 'z', MARKC)['noframe'] = True
         scene.frame_set(f0)
     for lp in [p_ for p_ in props if p_.startswith('ladder-')]:  # an agility ladder along the way the body travels, rungs every <cm>
         S = int(lp.split('-')[1]) / 100
@@ -1138,17 +1414,80 @@ for job in JOBS:
             tb.keyframe_insert('location', frame=f)
         extra += [out[f] + Vector((0, 0, BR_)) for f in range(f0, f1 + 1, 3)] + [out[f] - Vector((0, 0, BR_)) for f in range(f0, f1 + 1, 3)]
         scene.frame_set(f0)
-    if 'waistball' in props:  # passed round the waist: in the right hand for the first half, the left for the second
-        bpy.ops.mesh.primitive_uv_sphere_add(radius=0.1, segments=32, ring_count=16)
+    if 'waistball' in props:  # passed round the waist: flush on palm with dynamic closest-hand transfers + post-smooth trunk clearance
+        RBW = 0.072
+        bpy.ops.mesh.primitive_uv_sphere_add(radius=RBW, segments=32, ring_count=16)
         wb = bpy.context.object
         wb.data.materials.append(BALLC)
         bpy.ops.object.shade_smooth()
         wb['qa_held'] = True
         temp.append(wb)
-        for f in range(f0, f1 + 1):
+        wb_trunk_gids = {body.vertex_groups[g].index for g in ('hips', 'spine', 'legL', 'legR') if g in body.vertex_groups}
+        wb_trunk_idx = np.array([v.index for v in body.data.vertices if any(g.group in wb_trunk_gids and g.weight > 0.3 for g in v.groups)], dtype=np.int64)
+        frames_wb = list(range(f0, f1 + 1))
+        n_wb = len(frames_wb)
+        N_wb = max(n_wb - 1, 1)
+        cR_list, cL_list, V_tr_list, hp_list = [], [], [], []
+        for f in frames_wb:
             scene.frame_set(f)
-            u = (f - f0) / (f1 - f0)
-            wb.location = palm('R' if u < 0.5 else 'L')
+            cR_list.append(palm('R') + palm_normal('R') * (RBW + 0.008))
+            cL_list.append(palm('L') + palm_normal('L') * (RBW + 0.008))
+            V_tr_list.append(body_np()[wb_trunk_idx].copy() if len(wb_trunk_idx) else None)
+            hp_list.append(bone_head('hips').copy())
+        i_back = min(range(int(0.30 * N_wb), int(0.70 * N_wb) + 1), key=lambda k_: (cL_list[k_] - cR_list[k_]).length)
+        f_cands = [k_ for k_ in range(n_wb) if k_ <= int(0.15 * N_wb) or k_ >= int(0.85 * N_wb)]
+        i_front = min(f_cands, key=lambda k_: (cL_list[k_] - cR_list[k_]).length) if f_cands else 0
+        closed_wb = (cR_list[-1] - cR_list[0]).length < 0.05 and (cL_list[-1] - cL_list[0]).length < 0.05
+        per_wb = max(n_wb - 1, 1) if closed_wb else n_wb
+        half_win = max(2, int(round(0.032 * N_wb)))
+        ss = lambda t: t * t * (3.0 - 2.0 * t)
+        wb_locs = []
+        for idx in range(n_wb):
+            df = ((idx - (i_front % per_wb) + per_wb // 2) % per_wb) - per_wb // 2
+            db = idx - i_back
+            if abs(df) < half_win:
+                wL = 1.0 - ss(min(max((df + half_win) / (2.0 * half_win), 0.0), 1.0))
+            elif abs(db) < half_win:
+                wL = ss(min(max((db + half_win) / (2.0 * half_win), 0.0), 1.0))
+            elif 0 < ((idx - (i_front % per_wb)) % per_wb) < ((i_back - (i_front % per_wb)) % per_wb):
+                wL = 0.0
+            else:
+                wL = 1.0
+            wb_locs.append(cR_list[idx].lerp(cL_list[idx], wL))
+        if n_wb >= 5:
+            wb_locs = [
+                (wb_locs[(idx - 1) % (n_wb - 1) if closed_wb else max(0, idx - 1)] * 0.20
+                 + wb_locs[idx] * 0.60
+                 + wb_locs[(idx + 1) % (n_wb - 1) if closed_wb else min(n_wb - 1, idx + 1)] * 0.20)
+                for idx in range(n_wb)
+            ]
+
+        def clamp_trunk(locs, target_gap, max_push):
+            out = []
+            for idx, c in enumerate(locs):
+                c = c.copy()
+                V_tr = V_tr_list[idx]
+                if V_tr is not None:
+                    dmin = float(np.sqrt(((V_tr - np.array(c)) ** 2).sum(1)).min())
+                    if dmin < RBW + target_gap:
+                        hp = hp_list[idx]
+                        rad = Vector((c.x - hp.x, c.y - hp.y, 0.0))
+                        rad = rad.normalized() if rad.length > 0.02 else Vector((0.0, -1.0, 0.0))
+                        c += rad * min(max_push, (RBW + target_gap) - dmin)
+                out.append(c)
+            return out
+
+        wb_locs = clamp_trunk(wb_locs, 0.006, 0.09)
+        if n_wb >= 5:
+            wb_locs = [
+                (wb_locs[(idx - 1) % (n_wb - 1) if closed_wb else max(0, idx - 1)] * 0.15
+                 + wb_locs[idx] * 0.70
+                 + wb_locs[(idx + 1) % (n_wb - 1) if closed_wb else min(n_wb - 1, idx + 1)] * 0.15)
+                for idx in range(n_wb)
+            ]
+            wb_locs = clamp_trunk(wb_locs, 0.002, 0.09)
+        for idx, f in enumerate(frames_wb):
+            wb.location = wb_locs[idx]
             wb.keyframe_insert('location', frame=f)
         scene.frame_set(f0)
     # pball-<size>-<part>[0]: a small ball on the floor under a part (v: 22 cm ball, t: tennis ball; parts hL/hR palm,
@@ -1158,8 +1497,14 @@ for job in JOBS:
         static = part.endswith('0')
         part = part[:2]
         r = {'v': 0.11, 't': 0.034}[size]
+        sd_pb = part[1]
+        pb_gmap = {'h': ('hand' + sd_pb,), 'f': ('foot' + sd_pb,), 'c': ('knee' + sd_pb, 'foot' + sd_pb), 'k': ('leg' + sd_pb, 'knee' + sd_pb)}
+        pb_gids = {body.vertex_groups[g].index for g in pb_gmap[part[0]] if g in body.vertex_groups}
+        pb_idx = np.array([v.index for v in body.data.vertices if any(g.group in pb_gids and g.weight > 0.3 for g in v.groups)], dtype=np.int64)
+        arm_gids = {body.vertex_groups[g].index for g in ('hand' + sd_pb, 'elbow' + sd_pb) if g in body.vertex_groups}
+        pb_other_idx = np.array([v.index for v in body.data.vertices if not any(g.group in arm_gids and g.weight > 0.2 for g in v.groups)], dtype=np.int64) if part[0] == 'h' else np.empty(0, dtype=np.int64)
 
-        def under(part=part):
+        def under(part=part, r=r, pb_idx=pb_idx, pb_other_idx=pb_other_idx):
             sd = part[1]
             if part[0] == 'h':
                 q = palm(sd)
@@ -1169,7 +1514,42 @@ for job in JOBS:
                 q = (bone_head('knee' + sd) + bone_head('foot' + sd)) / 2
             else:
                 q = bone_head('knee' + sd)
-            return Matrix.Translation(Vector((q.x, q.y, FLOOR.location.z + r)))
+            qx, qy = q.x, q.y
+            if part[0] == 'h' and (q.z - FLOOR.location.z) < 2 * r:
+                el = bone_head('elbow' + sd)
+                fwd = Vector((q.x - el.x, q.y - el.y, 0.0))
+                if fwd.length > 0.02:
+                    fwd.normalize()
+                    qx += fwd.x * 0.03
+                    qy += fwd.y * 0.03
+
+            def calc_sz(cx, cy):
+                z_low = q.z
+                if len(pb_idx):
+                    P_l = body_np()[pb_idx]
+                    near = P_l[((P_l[:, 0] - cx) ** 2 + (P_l[:, 1] - cy) ** 2) < (0.12 ** 2)]
+                    use_p = near if len(near) else P_l
+                    z_low = float(use_p[:, 2].min())
+                return max(0.45, min(1.0, (z_low - FLOOR.location.z - 0.002) / (2 * r))) if (z_low - FLOOR.location.z) < 2 * r else 1.0
+
+            sz = calc_sz(qx, qy)
+            if part[0] == 'h' and len(pb_other_idx):
+                V_other = body_np()[pb_other_idx]
+                hp = bone_head('hips')
+                out_xy = Vector((qx - hp.x, qy - hp.y, 0.0))
+                out_xy = out_xy.normalized() if out_xy.length > 0.02 else Vector((1 if sd == 'L' else -1, 0, 0))
+                nudged = False
+                for _ in range(8):
+                    cz = FLOOR.location.z + r * sz
+                    dmin = float(np.sqrt(((V_other - np.array([qx, qy, cz])) ** 2).sum(1)).min())
+                    if dmin >= r + 0.004:
+                        break
+                    qx += out_xy.x * 0.012
+                    qy += out_xy.y * 0.012
+                    nudged = True
+                if nudged:
+                    sz = calc_sz(qx, qy)
+            return Matrix.LocRotScale(Vector((qx, qy, FLOOR.location.z + r * sz)), Quaternion(), Vector((1.0, 1.0, sz)))
         bpy.ops.mesh.primitive_uv_sphere_add(radius=r, segments=32, ring_count=16)
         pb = bpy.context.object
         pb.data.materials.append(BALLC if size == 'v' else mat('tennis', '#C8E64A', 0.7))
@@ -1187,18 +1567,49 @@ for job in JOBS:
         _, end, dr = wp.split('-')
         dv = {'F': Vector((0, -1, 0)), 'B': Vector((0, 1, 0)), 'L': Vector((1, 0, 0)), 'R': Vector((-1, 0, 0))}[dr]
         rb = 0.11
-        far = max(over_frames(lambda: band_end(end).dot(dv), 2))
+        wp_gmap = {'h': ('hand' + end[1],), 'f': ('foot' + end[1],), 'u': ('foot' + end[1],), 'd': ('foot' + end[1],), 'a': ('foot' + end[1],), 'k': ('leg' + end[1], 'knee' + end[1])}
+        wp_gids = {body.vertex_groups[g].index for g in wp_gmap.get(end[0], ()) if g in body.vertex_groups}
+        wp_idx = np.array([v.index for v in body.data.vertices if any(g.group in wp_gids and g.weight > 0.3 for g in v.groups)], dtype=np.int64)
+
+        def wp_center(end=end, dv=dv, wp_idx=wp_idx):
+            c = band_end(end)
+            if len(wp_idx):
+                P_part = body_np()[wp_idx]
+                if end[0] == 'k':
+                    band = P_part[np.abs(P_part[:, 2] - c.z) < 0.09]
+                    if len(band):
+                        P_part = band
+                surf_d = float((P_part @ np.array(dv)).max())
+            else:
+                surf_d = c.dot(dv) + 0.04
+            pos = c + dv * (surf_d - c.dot(dv) + rb + (-0.012 if end[0] == 'k' else 0.000))
+            pos.z = max(pos.z, FLOOR.location.z + rb)
+            return pos
+
+        far_c = max(over_frames(lambda: wp_center().dot(dv), 2))
         scene.frame_set(f0)
-        c0 = band_end(end)
-        c0 = c0 - dv * c0.dot(dv) + dv * (far + 2 * rb + 0.02)
-        box((c0.x, c0.y, 1.5), (1.4, 0.04, 3) if dv.x == 0 else (0.04, 1.4, 3), WALLC)['noframe'] = True
+        c0 = wp_center()
+        w0 = c0 - dv * c0.dot(dv) + dv * (far_c + rb + 0.02)
+        box((w0.x, w0.y, 1.5), (1.4, 0.04, 3) if dv.x == 0 else (0.04, 1.4, 3), WALLC)['noframe'] = True
         bpy.ops.mesh.primitive_uv_sphere_add(radius=rb, segments=32, ring_count=16)
         wb = bpy.context.object
         wb.data.materials.append(BALLC)
         bpy.ops.object.shade_smooth()
         wb.rotation_mode = 'QUATERNION'
         temp.append(wb)
-        animate([(wb, lambda end=end, dv=dv: Matrix.Translation(band_end(end) + dv * rb))], f0, f1)
+
+        def wp_xform(fn=wp_center, dv=dv, far_c=far_c):
+            pos = fn()
+            gap_w = far_c - pos.dot(dv)
+            if gap_w < 0.025:
+                sc_d = max(0.92, 1.0 - (0.025 - gap_w) * 1.5)
+                sc = Vector((sc_d, 1.0, 1.0)) if abs(dv.x) > 0.5 else Vector((1.0, sc_d, 1.0))
+                pos = pos + dv * (gap_w * 0.5)
+            else:
+                sc = Vector((1.0, 1.0, 1.0))
+            return Matrix.LocRotScale(pos, Quaternion(), sc)
+
+        animate([(wb, wp_xform)], f0, f1)
     # wallat-<end>-<dir>[p]: a flat wall (or, with p, a 12 cm door-frame post) touching a hand, foot, knee or the
     # outside of an elbow (band_end codes plus eL/eR) where it reaches furthest towards F/B/L/R (isometric presses).
     for wa in [p_ for p_ in props if p_.startswith('wallat-')]:
@@ -1270,9 +1681,10 @@ for job in JOBS:
             return Matrix.LocRotScale((a + b) / 2, Vector((1, 0, 0)).rotation_difference(a - b), Vector((gap / 2 + 0.01, 0.13, 0.11)))
         animate([(kp, kpm)], f0, f1)
     if 'heldball' in props:  # a ball held between the palms
+        min_gap = min(over_frames(lambda: (palm('L') - palm('R')).length, 2))
         scene.frame_set(f0)
-        rb = min(max((palm('L') - palm('R')).length / 2 - 0.035, 0.08), 0.3)
-        print('HELDBALL', name, 'palms', round((palm('L') - palm('R')).length, 3), 'r', round(rb, 3))
+        rb = min(max(min_gap / 2 - 0.042, 0.065), 0.24)
+        print('HELDBALL', name, 'min_palms', round(min_gap, 3), 'r', round(rb, 3))
         bpy.ops.mesh.primitive_uv_sphere_add(radius=rb, segments=48, ring_count=24)
         hb = bpy.context.object
         hb.data.materials.append(BALLC)
@@ -1346,7 +1758,7 @@ for job in JOBS:
         pts += extra  # moving props, over the whole motion
     if 'bed' in props and part == 'full':
         pts += [Vector((p_.x, p_.y, -0.3)) for p_ in pts if p_.z < 0.1]  # some of the bed under the body
-    if (seated or props & {'support', 'side', 'chairfit', 'table'}) and part != 'upper':
+    if (seated or props & {'support', 'side', 'chairfit', 'table', 'tableelbowL', 'tableelbowR'}) and part != 'upper':
         pts += [Vector((p_.x, p_.y, 0)) for p_ in pts if p_.z < 0.3]  # keep the floor under the feet in view
     centre, size = (lo + hi) / 2, (hi - lo)
     d = Vector(DIRS[view])

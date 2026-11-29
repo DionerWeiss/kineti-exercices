@@ -10,6 +10,12 @@ python3 tool/mannequin/compare_catalog.py      # -> E:\mannequin\catalogo\index.
 - Os vídeos não são copiados. A página usa caminhos relativos: `../pocketphysio_ref/<pp>.mp4`, `../videos/<job>.mp4`, `../puppet2d/final/<job>.mp4` e `../avatar_man/out/videos_final/<job>.mp4`.
 - Textos de `tool/mannequin/catalog.json`. Situação de `final/validation`, `final/pp_review`, `final/visual_review`, `fix/lote_*/report.json`, `pp_removed.json`, `puppet2d/final/manifest.json` e da lista de pendências.
 - Rode de novo depois de cada re-render, regeração de Lottie ou revisão.
+- **Entrega v11 (29/11):** os vídeos 3D da v11 estão em `avatar_man/out/videos_final` (os da v9 em `videos_final_v9_20261129`) e a lib em `exercises_final.blend` (v9 em `exercises_final_v9_20261129.blend`). A situação vem da rodada v11:
+  ```bash
+  V=/mnt/e/mannequin/avatar_man/v11
+  KINETI_FINAL=$V/final KINETI_FIX=$V/fix CATALOG_PP_REVIEW=/mnt/e/mannequin/avatar_man/final/pp_review \
+  CATALOG_FIX_EXTRA=$V/fix/rev688/fx/report.json PENDENTES=$V/ops/pendentes_final.txt python3 tool/mannequin/compare_catalog.py
+  ```
 
 **Badge de situação:** mostra `fix.status`, o status do **último `report.json` de correção em ordem alfabética** que cita o job, e não o veredito final de `final/review_notes.json`. Por isso ~12 jobs aparecem como "não corrigido" e estão ok ou corrigidos no veredito final. O dono do projeto preferiu não mudar isso (15/11). Para saber o estado real, use `review.csv` / `pendentes_final.json`.
 

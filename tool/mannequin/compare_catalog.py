@@ -22,8 +22,12 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parents[1]
 E = Path('/mnt/e/mannequin')
-FINAL = E / 'avatar_man' / 'final'
-FIX = E / 'avatar_man' / 'fix'
+# (v11: KINETI_FINAL / KINETI_FIX apontam para a rodada da v11; a revisão por id do PP, que a v11 não refez, segue
+# em CATALOG_PP_REVIEW; CATALOG_FIX_EXTRA = reports de correção avulsos, lidos depois dos lotes, separados por ':')
+FINAL = Path(os.environ.get('KINETI_FINAL', str(E / 'avatar_man' / 'final')))
+FIX = Path(os.environ.get('KINETI_FIX', str(E / 'avatar_man' / 'fix')))
+PP_REVIEW = Path(os.environ.get('CATALOG_PP_REVIEW', str(FINAL / 'pp_review')))
+FIX_EXTRA = [Path(p) for p in os.environ.get('CATALOG_FIX_EXTRA', '').split(':') if p]
 OUT = E / 'catalogo'
 LOTTIE = E / 'puppet2d' / 'final'
 V3D = E / 'avatar_man' / 'out' / 'videos_final'
@@ -56,18 +60,18 @@ def main():
             else:
                 lote_of[j] = n
 
-    def per_lote(sub):
+    def per_lote(d_):
         d = {}
-        for f in sorted(glob.glob(str(FINAL / sub / 'lote_*.json'))):
+        for f in sorted(glob.glob(str(d_ / 'lote_*.json'))):
             for k, v in (load(f, {}) or {}).items():
                 d[k] = v
         return d
-    val, ppr, vis = per_lote('validation'), per_lote('pp_review'), per_lote('visual_review')
+    val, ppr, vis = per_lote(FINAL / 'validation'), per_lote(PP_REVIEW), per_lote(FINAL / 'visual_review')
     fixes = {}
-    for f in sorted(glob.glob(str(FIX / 'lote_*' / 'report.json'))):
+    for f in sorted(glob.glob(str(FIX / 'lote_*' / 'report.json'))) + [str(p) for p in FIX_EXTRA if p.exists()]:
         for k, v in (load(f, {}) or {}).items():
             if isinstance(v, dict):
-                fixes[k] = {'lote': Path(f).parent.name[5:], 'status': v.get('status', ''),
+                fixes[k] = {'lote': Path(f).parent.name.removeprefix('lote_'), 'status': v.get('status', ''),
                             'correcao': v.get('correcao', ''), 'motivo': v.get('motivo', '')}
     pend = {}
     if PENDENTES.exists():

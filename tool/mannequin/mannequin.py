@@ -46,7 +46,10 @@ def blender(*args, env=None):
         e['WSLENV'] = ':'.join(list(env) + ([e['WSLENV']] if e.get('WSLENV') else []))
     r = subprocess.run([BLENDER, '-b', *args], capture_output=True, text=True, env=e)
     for line in r.stdout.splitlines():
-        if line.startswith(('JOB', 'PLANT', 'PLANTDBG', 'BALL', 'BALLF', 'HELDBALL', 'DONE', 'OK', 'KEY', 'TOUCH', 'AVATAR', 'QA', 'GROUND', 'CLEAR', 'UNCLIP', 'KBDBG', 'KBTRACE', 'built', 'DBG', 'QADBG', 'WARNING', 'ERROR', 'Traceback', 'Error', 'KeyError')) or 'Error' in line:
+        if line.startswith(('JOB', 'PLANT', 'PLANTDBG', 'BALL', 'BALLF', 'HELDBALL', 'DONE', 'OK', 'KEY', 'TOUCH', 'AVATAR', 'QA', 'TABLE', 'SAVED', 'GROUND', 'CLEAR', 'UNCLIP', 'KBDBG', 'KBTRACE', 'built', 'DBG', 'QADBG', 'WARNING', 'ERROR', 'Traceback', 'Error', 'KeyError')) or 'Error' in line:
+            print(' ', line)
+    for line in r.stderr.splitlines():  # (a Python error in the script does not fail Blender: show it)
+        if line.startswith(('Traceback', 'AssertionError', 'KeyError', '  File')) or 'Error:' in line:
             print(' ', line)
     if r.returncode:
         print(r.stdout[-2000:], r.stderr[-2000:])
@@ -105,7 +108,7 @@ def run(sel, outdir, still=None, qa=False):
             blender(win(LIBS[lib]), '--python', win(HERE / 'render_mannequin.py'), '--', win(outdir), PALETTE,
                     win(HERE / 'kineti_mark.png'), *js[k:k + 20],
                     env=({'STILL': still} if still else {})
-                    | ({'QA': win(OUT / 'qa')} if qa else {}) | ({'NORENDER': '1'} if qa == 'only' else {}) | ({k: os.environ[k] for k in ('BALL_DEBUG', 'PLANT_DEBUG', 'QA_DEBUG', 'QA_PEN', 'NOPLANT', 'NOUNCLIP', 'EEVEE_SAMPLES') if os.environ.get(k)})
+                    | ({'QA': win(OUT / 'qa')} if qa else {}) | ({'NORENDER': '1'} if qa == 'only' else {}) | ({k: os.environ[k] for k in ('BALL_DEBUG', 'PLANT_DEBUG', 'QA_DEBUG', 'QA_PEN', 'QA_REST', 'SAVE_BLEND', 'BANDGRIP_AXIS', 'NOPLANT', 'NOUNCLIP', 'PLANT_HEAD_LEN', 'PLANT_BYHEAD', 'UNCLIP_RIM_MAX', 'EEVEE_SAMPLES', 'MANNEQUIN_LOOK', 'LOOK_EXPOSURE', 'LOOK_BG', 'LOOK_SUN_ANGLE', 'CAM_CLOSE') if os.environ.get(k)})
                     | ({'AVATAR': '1'} if AVATAR else {})
                     | ({'MANNEQUIN_RES': os.environ['MANNEQUIN_RES']} if os.environ.get('MANNEQUIN_RES') else {}) or None)
 

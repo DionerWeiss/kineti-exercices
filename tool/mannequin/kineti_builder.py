@@ -26,6 +26,8 @@
 #   "view": "head" | "upper" | "floor" on an exercise = camera hint for players (default full body).
 #   Every key is grounded automatically: the lowest point of the body touches the floor.
 #   "seated": true on an exercise = grounded on a chair instead: bottom of the pelvis at seat height.
+#   "sitfloor": true = seated on the floor (long sit): bottom of the pelvis on the floor, whatever the hands do
+#   (desk-break's mannequin has longer arms than the avatar: grounding by its lowest point lifted the body).
 #   "once": true = plays one time (no loop back to the first key), e.g. a stage dive.
 #   key "lift": metres above the floor after grounding (jumps, flips).
 #   key "prop": "handL" | "handR" = the computer mouse is held in that hand; [x, y, z] = mouse lies there (world,
@@ -240,7 +242,8 @@ def qang4(A, B):
 
 def settle(ex, F, lift):
     """Bake frames 1..F so contacts hold (see above). Returns {data_path: [F x n] values} to key."""
-    seated, loop = ex.get('seated'), not ex.get('once')
+    seated, loop = ex.get('seated') or ex.get('sitfloor'), not ex.get('once')
+    anchor_pelvis = ex.get('anchor') == 'pelvis'
     Ms, shift, hips_loc, anchored, resting = [], [], [], [], []
     off, prev = np.zeros(2), None
     for f in range(1, F + 1):                     # pass 1: the keyed pose, re-grounded, resting parts pinned
@@ -252,7 +255,7 @@ def settle(ex, F, lift):
         za = above(V + [*off, 0])                 # height above the ground under each vertex
         dz = max(0, SEAT - V[PELVIS, 2].min() if seated else lift.evaluate(f) - za[BODY].min())
         z = za + dz
-        on = PELVIS & (z < SEAT + NEAR) if seated else STILL & (z < NEAR)
+        on = PELVIS & (z < SEAT + NEAR) if seated else PELVIS & (z < NEAR) if anchor_pelvis else STILL & (z < NEAR)
         if prev is not None and (common := on & prev[0]).any():
             off = (prev[1][common] - V[common, :2]).mean(0)
         prev = on, V[:, :2] + off
@@ -509,18 +512,20 @@ for path in FILES:
     for ex in cat['exercises']:
         act = bpy.data.actions.new(ex['id'])
         act.use_fake_user = True
+        SEAT = 0.0 if ex.get('sitfloor') else 0.45
         gr = ex.get('ground')
         GROUND = (gr.get('base', 0), gr.get('boxes', [])) if gr else None
         if gr: act['ground'] = json.dumps(gr)
+        if ex.get('dorsal'): act['dorsal'] = 1  # plant_hands: a palm-up hand on the floor slides on its back, not planted
         rig.animation_data.action = act
         for k, key in enumerate(ex['keys']):
-            if 'touch' in key: solve_touch(ex['id'], k, key, ex.get('seated'))
+            if 'touch' in key: solve_touch(ex['id'], k, key, ex.get('seated') or ex.get('sitfloor'))
         prev, t, times = {}, 0.0, []
         first = {k: v for k, v in ex['keys'][0].items() if k != 'hold'}
         for key in ex['keys'] + ([] if ex.get('once') else [first]):   # close the loop
             for dt in ([0, key.get('hold', 0)] if key.get('hold') else [0]):
                 t += dt
-                try: pose(key, ex.get('seated'))
+                try: pose(key, ex.get('seated') or ex.get('sitfloor'))
                 except Exception as e: raise SystemExit(f"ERROR in {ex['id']}: {e}")
                 if (GROUND or os.environ.get('KB_KEYS')) and not dt: report(ex['id'], len(times))
                 frame = 1 + round(t * FPS)

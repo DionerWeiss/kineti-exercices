@@ -569,8 +569,8 @@ HELD = {'dumbbell', 'bandhands', 'bandanchor', 'bandanchor1', 'bandfeet', 'stick
 
 
 def grips(s_):
-    """Hand s_ holds something (render_mannequin.grips): a handle prop, a cane on that side, a band/towel/stick end."""
-    if PROPS & HELD or 'cane' + s_ in PROPS:
+    """Hand s_ holds something (render_mannequin.grips): a handle prop, a cane/dumbbell on that side, a band/towel/stick end."""
+    if PROPS & HELD or 'dumbbell' + s_ in PROPS or 'cane' + s_ in PROPS:
         return True
     return any(p_.startswith(('band-', 'towel-', 'stick-', 'stickend-', 'stickfloor-')) and 'h' + s_ in p_.split('-')[1:]
                for p_ in PROPS)
@@ -1698,7 +1698,7 @@ def end_pt(f, code):
     k, s = code[0], code[1]
     if k == 'h':
         return grip(f, s)
-    if k == 'f':
+    if k in ('f', 'u', 'd'):
         return foot_pt(f, s)
     if k == 'a':
         return shin_pt(f, s, 0.07)
@@ -1713,7 +1713,7 @@ def end_pt(f, code):
 
 def end3(fr, code):
     k, s = code[0], code[1]
-    return jp(fr, {'h': 'hand', 'f': 'foot', 'a': 'foot', 'k': 'knee', 's': 'arm', 'e': 'elbow'}[k] + s)
+    return jp(fr, {'h': 'hand', 'f': 'foot', 'u': 'foot', 'd': 'foot', 'a': 'foot', 'k': 'knee', 's': 'arm', 'e': 'elbow'}[k] + s)
 
 
 def path_of(pts, closed=True):
@@ -2037,6 +2037,19 @@ if 'table' in PROPS and not BOXES and VIRT:
         bits.append(rect(x, yn + THICK, x + THICK * 0.7, FL, CHAIR_DK))
     solid_layer('mesa', bits[::-1])
     DONE.add('table')
+for te in sorted(p for p in PROPS if p in ('tableelbowL', 'tableelbowR')):
+    s_ = te[-1]
+    hipx = float(np.median([hip_px(f)[0] for f in range(N)]))
+    el_pts = [drawn(f, 'cotovelo ' + s_) for f in range(N)]
+    hx = float(np.median([p[0] for p in el_pts]))
+    out = 1.0 if hx >= hipx else -1.0
+    x0, x1 = sorted((hx - out * 0.12 * K, hx + out * 0.35 * K))
+    yn = float(np.median([p[1] for p in el_pts])) + 0.035 * K
+    bits = [rect(x0, yn - TOPF, x1, yn, CHAIR_TOP), rrect(x0, yn, x1, yn + THICK, 2, CHAIR)]
+    for x in (x0 + 0.04 * K, x1 - 0.04 * K - THICK * 0.7):
+        bits.append(rect(x, yn + THICK, x + THICK * 0.7, FL, CHAIR_DK))
+    solid_layer('mesa', bits[::-1])
+    DONE.add(te)
 
 # --- walls: one behind the back is a panel behind the body; one beside it (wallat-*-L/R) a strip at that side.
 # (A wall in front of the body, 'wall', stands between the camera and the figure: not drawn in the front view.)
@@ -2063,10 +2076,11 @@ for wp in [p for p in PROPS if p.startswith('wallpress-')]:
     if not sgn:
         continue
     rb = 0.11 * K
+    part_r = 0.06 * K if end[0] == 'k' else 0.0
     pts_ = [end_pt(f, end) for f in range(N)]
     far_x = max(p[0] * sgn for p in pts_) * sgn
-    solid_layer('parede', [rect(far_x + sgn * 2 * rb, FL - 2.2 * K, far_x + sgn * (2 * rb + 0.1 * K), FL, WALL_C)])
-    moving_layer('bola', [ellipse(0, 0, rb, rb, BALL_C, False)], [p + np.array([sgn * rb, 0.0]) for p in pts_],
+    solid_layer('parede', [rect(far_x + sgn * (2 * rb + part_r), FL - 2.2 * K, far_x + sgn * (2 * rb + part_r + 0.1 * K), FL, WALL_C)])
+    moving_layer('bola', [ellipse(0, 0, rb, rb, BALL_C, False)], [p + np.array([sgn * (rb + part_r), 0.0]) for p in pts_],
                  where=IN_FRONT, r_track=rb)
 
 # --- top view (top_view.py): the floor is the page; a mat (or the bed's top) under the whole body, a pillow under
@@ -2165,10 +2179,11 @@ if 'cuff' in PROPS:                                 # ankle weights: drawn in th
         row = Pp[np.abs(Pp[:, 1] - y_) < 6]
         x0, x1 = (float(row[:, 0].min()), float(row[:, 0].max())) if len(row) else (-12.0, 12.0)
         in_piece(copies('perna ' + s), [rrect(x0 - 4, y_ - 0.035 * K, x1 + 4, y_ + 0.035 * K, 6, '#334155', False, 'caneleira')])
-if 'dumbbell' in PROPS:
+db_sides = [s for s in 'LR' if 'dumbbell' in PROPS or 'dumbbell' + s in PROPS]
+if db_sides:
     # in the fist (the hand's own layer, so it keeps the hand's place in the layer order): the bar across the fist,
     # a plate each side, as a dumbbell seen three-quarter (end-on from the front it would hide the hand)
-    for s in 'LR':
+    for s in db_sides:
         g = HG[s]
         hw = g['hw']
         cy = float(g['grip'][1])

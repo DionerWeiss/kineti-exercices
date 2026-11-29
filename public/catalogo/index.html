@@ -93,7 +93,7 @@ textarea{width:100%;min-height:70px;background:var(--soft);border:1px solid var(
   <select id="fSit" class="ctl" aria-label="Situação">
     <option value="">Toda situação</option>
     <option value="pend">Com pendência</option>
-    <option value="lim">Lottie com limitação</option>
+    <option value="lim">Lottie com limitação (usar 3D)</option>
     <option value="semlottie">Sem Lottie</option>
     <option value="aguard">3D aguardando re-render</option>
     <option value="novo3d">3D re-renderizado</option>
@@ -215,9 +215,14 @@ function open(i, keepPP){
   cur = i; if (!keepPP) ppSel = Math.max(0, i.pp.findIndex(p => p.match !== 'removido' && p.video));
   location.hash = i.id;
   const lot = i.lottie;
-  const lotFoot = [lot.view ? chip('info', lot.view === 'front' ? 'vista frontal' : 'vista lateral') : '',
-                   lottieLim(i) ? chip('limitação', lot.status) : (lot.status ? chip(lot.status) : ''), esc(lot.motivo)].join(' ');
-  const r3Foot = chip(i.r3d, i.r3d === 'aguardando re-render' ? 'versão antiga, re-render na fila' : i.r3d === 'novo' ? 're-renderizado com as correções' : i.r3d);
+  const viewLabel = {front: 'vista frontal', side: 'vista lateral', top: 'vista de cima', sidetop: 'vista lateral de cima'}[lot.view] || lot.view;
+  const lotLimited = lottieLim(i) && lot.status !== 'não se aplica';
+  const lotFoot = [lot.view ? chip('info', viewLabel) : '',
+                   lottieLim(i) ? chip('limitação', lot.status) : (lot.status ? chip(lot.status) : ''),
+                   lotLimited ? chip('info', 'usar Render 3D') : '',
+                   esc(lot.motivo)].join(' ');
+  const r3Foot = [chip(i.r3d, i.r3d === 'aguardando re-render' ? 'versão antiga, re-render na fila' : i.r3d === 'novo' ? 're-renderizado com as correções' : i.r3d),
+                  lotLimited && i.r3d !== 'sem vídeo' ? chip('ok', 'recomendado') : ''].filter(Boolean).join(' ');
   $('#main').innerHTML = `
     <div class="title"><h2>${esc(i.nome)}</h2><code>${esc(i.id)}</code>${i.lote ? chip('info','lote ' + i.lote) : ''}</div>
     <div class="bar">
@@ -254,7 +259,7 @@ function open(i, keepPP){
           ${lottieLim(i) ? `<p class="st"><span class="lb">Lottie</span>${chip('limitação', lot.status)} ${esc(lot.motivo)}</p>` : ''}
         </div>
         <div class="card" style="margin-top:12px"><h3>Escolha e nota</h3>
-          <label for="choice">Vídeo escolhido</label> <select id="choice" class="ctl"><option value="">Nenhum</option>${[["manequim", "Manequim", i.man], ["lottie", "Lottie", lot.video], ["render3d", "Render 3D", i.r3d !== "sem vídeo"]].map(([v, label, available]) => `<option value="${v}"${draftChoices[i.id] === v ? " selected" : ""}${available ? "" : " disabled"}>${label}${available ? "" : " (indisponível)"}</option>`).join("")}</select>
+          <label for="choice">Vídeo escolhido</label> <select id="choice" class="ctl"><option value="">Nenhum</option>${[["manequim", "Manequim", i.man], ["lottie", "Lottie", lot.video], ["render3d", "Render 3D", i.r3d !== "sem vídeo"]].map(([v, label, available]) => { const blocked = v === "lottie" && lotLimited; const disabled = !available || blocked; const suffix = !available ? " (indisponível)" : blocked ? " (limitação 2D — usar 3D)" : ""; return `<option value="${v}"${draftChoices[i.id] === v ? " selected" : ""}${disabled ? " disabled" : ""}>${label}${suffix}</option>`; }).join("")}</select>${lotLimited && draftChoices[i.id] === "lottie" ? '<p class="st" style="margin-top:6px"><span class="chip warn">Atenção</span> Lottie tem limitação 2D neste exercício; recomenda-se trocar para Render 3D.</p>' : ''}
           <textarea id="note" placeholder="Anote o que precisa mudar">${esc(draftNotes[i.id] || '')}</textarea>
           <div class="bar" style="margin:8px 0 0"><button class="btn" id="save" type="button">Salvar avaliação</button><span class="help" id="save-status" role="status"></span><button class="btn sec" id="export" type="button">Exportar notas (CSV)</button><span class="help" id="ncount"></span></div>
         </div>

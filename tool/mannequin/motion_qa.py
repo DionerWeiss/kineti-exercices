@@ -131,7 +131,10 @@ def collect(i, f, scene, arm, cam, P, M, occluders, heavy):
     R = {b: _rot(arm, b) for b in BONES}
     for k, b in enumerate(BONES):
         pb = arm.pose.bones[b]
-        par = pb.parent.name if pb.parent else None
+        pp = pb.parent
+        while pp is not None and pp.name not in R:  # ossos auxiliares (clavX/clavShiftX, b11): sobe até o pai conhecido
+            pp = pp.parent
+        par = pp.name if pp else None
         Rr = R[b] if par is None else R[par].transposed() @ R[b]
         S.q[i, k] = tuple(Rr.to_quaternion())
         S.heads[i, k] = tuple(arm.matrix_world @ pb.head)

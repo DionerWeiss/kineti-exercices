@@ -32,6 +32,7 @@ from mathutils.bvhtree import BVHTree
 
 TH = dict(
     float_lo=0.02, float_hi=0.06, float_run=10,      # still effector hovering above a support
+    rest_lo=0.02, rest_bad=0.04, rest_hi=0.15,       # lying / seated: the resting body (back, pelvis, thighs) above its support
     still=0.004,                                     # m/frame: an effector counts as still below this speed
     pen=0.02, pen_bad=0.04,                          # body inside the floor / a prop
     skate=0.03, skate_bad=0.08,                      # metres slid during one contact
@@ -114,6 +115,11 @@ class Model:
         for v in me.vertices:
             for g in v.groups:
                 W[v.index, g.group] = g.weight
+        for k, nm in enumerate(names):  # ossos auxiliares: armSwing*X (torção, b7/b8) conta como armX; clavX (escápula, b8) como spine
+            al = ('arm' + nm[-1]) if nm.startswith('armSwing') else ('spine' if nm in ('clavL', 'clavR') else None)
+            if al and al in names:
+                W[:, names.index(al)] += W[:, k]
+                W[:, k] = 0
         for k, nm in enumerate(names):
             if nm in ('lp_joints', 'prop'):
                 W[:, k] = -1
@@ -260,6 +266,9 @@ def check(name, view, props, scene, arm, body, figure, cam, temp, floor_z, f0, f
     scene.frame_set(f0)
     static_tree = env_tree(static_envs)
     eff_idx = {k: np.flatnonzero(np.isin(M.grp, list(g))) for k, g in EFFECTORS.items()}
+    rest_idx = np.flatnonzero(np.isin(M.grp, ['hips', 'spine', 'neck', 'legL', 'legR', 'kneeL', 'kneeR']))
+    hips_idx = np.flatnonzero(M.grp == 'hips')
+    rest_gap, rest_grp, lying_f, hips_p = np.full(nF, np.nan), [''] * nF, np.zeros(nF, bool), np.zeros((nF, 3))
     holding = {'mão E': grips(props, 'L'), 'mão D': grips(props, 'R')}
 
     gap = {k: np.zeros(nF) for k in EFFECTORS}         # lowest signed distance of the effector to any support
@@ -322,6 +331,12 @@ def check(name, view, props, scene, arm, body, figure, cam, temp, floor_z, f0, f
         if heavy:
             g, _ = sup(np.arange(M.n), 0.25)
             body_gap[i] = g.min()
+            ax_ = (arm.matrix_world @ arm.pose.bones['neck'].head) - (arm.matrix_world @ arm.pose.bones['hips'].head)
+            lying_f[i] = ax_.length > 1e-6 and abs(ax_.normalized().z) < 0.6
+            ri_ = rest_idx if lying_f[i] else hips_idx  # seated: the pelvis on the seat (standing up in front of a chair, the calves are near it)
+            rg = g[ri_]
+            j = int(np.argmin(rg))
+            rest_gap[i], rest_grp[i] = rg[j], M.grp[ri_[j]]
             if seated_like:  # sitting / lying on a prop: the parts resting on it may sink in a little
                 g = np.where(np.isin(M.grp, list(OK_HITS[1])), np.maximum(g, 0), g)
             j = int(np.argmin(g))
@@ -377,7 +392,13 @@ def check(name, view, props, scene, arm, body, figure, cam, temp, floor_z, f0, f
             # camera: every figure vertex inside the frame, and the chest facing it
             Q = np.vstack([P] + [coords(o)[::2] for o in figure if o is not body])
             if part == 'upper':  # close-ups frame only the waist up / the knees down (render_mannequin.motion_bounds)
-                Q = Q[Q[:, 2] > (arm.matrix_world @ arm.pose.bones['spine'].head).z + 0.08]
+                sp_ = arm.matrix_world @ arm.pose.bones['spine'].head
+                ax_ = (arm.matrix_world @ arm.pose.bones['neck'].head) - (arm.matrix_world @ arm.pose.bones['hips'].head)
+                if ax_.length > 1e-6 and abs(ax_.normalized().z) < 0.6:  # lying: beyond the waist along the trunk
+                    ax_ = np.array(ax_.normalized()[:])
+                    Q = Q[(Q - np.array(sp_[:])) @ ax_ > -0.02]
+                else:
+                    Q = Q[Q[:, 2] > sp_.z + 0.08]
             elif part == 'lower':
                 Q = Q[Q[:, 2] < max((arm.matrix_world @ arm.pose.bones[b].head).z for b in ('kneeL', 'kneeR')) + 0.09]
             out = 0
@@ -391,6 +412,7 @@ def check(name, view, props, scene, arm, body, figure, cam, temp, floor_z, f0, f
             chest = R @ Vector((0, -1, 0))
             to_cam = (cam.matrix_world.translation - arm.matrix_world @ pb.head).normalized()
             back.append((chest.z, chest.dot(to_cam)))
+        hips_p[i] = np.array((arm.matrix_world @ arm.pose.bones['hips'].head)[:])
         P_all.append(P)
     scene.frame_set(f0)
 
@@ -455,6 +477,26 @@ def check(name, view, props, scene, arm, body, figure, cam, temp, floor_z, f0, f
             issue('skate', 2 if worst > TH['skate_bad'] else 1, f'{k} plantado desliza {worst * 100:.0f} cm (quadros {wr[0]}-{wr[1]})',
                   part=k, value=round(worst, 3), frame=wr)
     hv = np.flatnonzero(np.arange(nF) % 3 == 0)
+    # the body lying / sitting floats: the lowest of back, pelvis, thighs, calves and head stays above its support
+    # while the pelvis is still (on a bed, a mat or a chair something must rest on it)
+    hsp = np.r_[0, np.linalg.norm(np.diff(hips_p, axis=0), axis=1)]
+    hk = np.array([i for i in range(nF) if np.isfinite(rest_gap[i])])
+    if len(hk):
+        cand = (lying_f[hk] | seated_like) & (hsp[hk] < TH['still']) & (rest_gap[hk] > TH['rest_lo']) & (rest_gap[hk] < TH['rest_hi'])
+        worst, wf = 0.0, None
+        for a, b in runs(cand):
+            if b - a >= max(3, TH['float_run'] // 3):
+                m_ = float(np.median(rest_gap[hk[a:b]]))
+                if m_ > worst:
+                    worst, wf = m_, [frames[hk[a]], frames[hk[b - 1]]]
+        res['rest_gap'] = round(float(np.nanmin(rest_gap)), 3)
+        if worst:
+            j = hk[int(np.argmin(np.abs(np.array(frames)[hk] - wf[0])))]
+            issue('corpo_flutua', 2 if worst > TH['rest_bad'] else 1,
+                  f'corpo flutua {worst * 100:.0f} cm acima do apoio ({GROUP_PT.get(rest_grp[j], rest_grp[j])} o mais baixo, quadros {wf[0]}-{wf[1]})',
+                  value=round(worst, 3), frame=wf)
+        if os.environ.get('QA_REST'):
+            print('QAREST', ' '.join(f'{frames[i]}:{rest_gap[i]*100:.1f}{rest_grp[i][:4]}{"L" if lying_f[i] else ""}' for i in hk[::2]))
     pmax = float(pen[hv].max())
     res['pen'] = round(pmax, 3)
     if pmax > TH['pen']:

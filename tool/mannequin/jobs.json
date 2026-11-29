@@ -78,7 +78,8 @@
   "view": "front3q",
   "props": [
    "chair",
-   "dumbbell"
+   "dumbbellR",
+   "tableelbowR"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7c9e",
@@ -88,7 +89,7 @@
  },
  "round-and-open": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front",
   "props": [],
   "pocketphysio": [
    "65a9272153a15212d048e922"
@@ -151,7 +152,7 @@
  },
  "standing-side-bend-reach": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "front",
   "props": [],
   "pocketphysio": [
    "65b09dc54ad825d0304073cf",
@@ -208,7 +209,7 @@
   "view": "side3q",
   "props": [],
   "pocketphysio": [],
-  "frame": "full"
+  "frame": "lower"
  },
  "balance-weight-shift-side": {
   "lib": "deskbreak",
@@ -244,7 +245,7 @@
  },
  "single-leg-head-turns": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front3q",
   "props": [],
   "pocketphysio": [
    "65a9272053a15212d048e625"
@@ -523,7 +524,7 @@
  },
  "chair-twist": {
   "lib": "deskbreak",
-  "view": "floor",
+  "view": "front",
   "props": [
    "chair"
   ],
@@ -723,7 +724,7 @@
  },
  "open-book": {
   "lib": "deskbreak",
-  "view": "floor",
+  "view": "top3q",
   "props": [],
   "pocketphysio": [
    "65a9272153a15212d048ea3e",
@@ -956,7 +957,9 @@
  "back-leg-raise": {
   "lib": "deskbreak",
   "view": "side3q",
-  "props": [],
+  "props": [
+   "support"
+  ],
   "pocketphysio": [],
   "frame": "full"
  },
@@ -1056,7 +1059,7 @@
  },
  "standing-side-leg-swing": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "front",
   "props": [],
   "pocketphysio": [],
   "frame": "full"
@@ -1082,7 +1085,7 @@
  },
  "chest-opener-clasp": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "side",
   "props": [],
   "pocketphysio": [
    "65a9272153a15212d048e956",
@@ -1162,7 +1165,7 @@
  },
  "scapular-squeeze": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "side",
   "props": [],
   "pocketphysio": [
    "65a9272153a15212d048ea25"
@@ -1171,7 +1174,7 @@
  },
  "shoulder-rolls-back": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "side",
   "props": [],
   "pocketphysio": [
    "65a9272153a15212d048e95d",
@@ -1181,7 +1184,7 @@
  },
  "shoulder-rolls-forward": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "side",
   "props": [],
   "pocketphysio": [
    "65b09dc54ad825d030407241"
@@ -1223,7 +1226,7 @@
  },
  "goddess-pose-gentle": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front",
   "props": [],
   "pocketphysio": [
    "673c9258e10df73c8302d7da"
@@ -1687,7 +1690,7 @@
  },
  "side-step-arm-swing": {
   "lib": "deskbreak",
-  "view": "front3q",
+  "view": "front",
   "props": [],
   "frame": "full",
   "pocketphysio": [
@@ -1753,7 +1756,7 @@
  },
  "posture-reset": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "side",
   "props": [],
   "frame": "full",
   "pocketphysio": [
@@ -1784,7 +1787,7 @@
  },
  "seated-spinal-twist": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front3q",
   "props": [
    "chair"
   ],
@@ -1804,7 +1807,7 @@
  },
  "single-leg-arms-overhead": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front3q",
   "props": [],
   "frame": "full",
   "pocketphysio": [
@@ -1840,7 +1843,7 @@
  },
  "chair-straight-leg-raise": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "side",
   "props": [
    "bed"
   ],
@@ -1881,7 +1884,7 @@
   "view": "side3q",
   "props": [
    "chair",
-   "dumbbell"
+   "dumbbellL"
   ],
   "frame": "full",
   "pocketphysio": [
@@ -1891,7 +1894,7 @@
  },
  "kineti-shoulder-shrugs-dumbbell": {
   "lib": "kineti",
-  "view": "front3q",
+  "view": "front",
   "props": [
    "dumbbell"
   ],
@@ -2122,7 +2125,7 @@
   "view": "floor",
   "props": [
    "bed",
-   "dumbbell"
+   "dumbbellR"
   ],
   "frame": "full",
   "pocketphysio": [
@@ -2136,7 +2139,7 @@
   "view": "floor",
   "props": [
    "bed",
-   "dumbbell"
+   "dumbbellR"
   ],
   "frame": "full",
   "pocketphysio": [
@@ -2172,7 +2175,7 @@
  },
  "kineti-band-pulldown": {
   "lib": "kineti",
-  "view": "side",
+  "view": "side3q",
   "props": [
    "band-hL-Fhi",
    "band-hR-Fhi"
@@ -2184,7 +2187,7 @@
  },
  "kineti-ankle-circles-supported": {
   "lib": "kineti",
-  "view": "rside3q",
+  "view": "front",
   "props": [
    "side"
   ],
@@ -2999,7 +3002,7 @@
  },
  "kineti-curtsy-lunge": {
   "lib": "kineti",
-  "view": "front3q",
+  "view": "front",
   "props": [],
   "pocketphysio": [
    "673c9258e10df73c8302d749"
@@ -3268,7 +3271,7 @@
  },
  "kineti-seated-horizontal-abduction": {
   "lib": "kineti",
-  "view": "top3q",
+  "view": "front",
   "props": [
    "chair"
   ],
@@ -3646,8 +3649,7 @@
   "pocketphysio": [
    "660a6144b08ac7518f1f7ce3",
    "664744bf5c2c1f75d4d71e22"
-  ],
-  "move": "kineti-wall-ball-squat"
+  ]
  },
  "kineti-band-ankles-hip-abduction": {
   "lib": "kineti",
@@ -3673,7 +3675,7 @@
   "lib": "kineti",
   "view": "side3q",
   "props": [
-   "bandankles"
+   "band-aL-B"
   ],
   "pocketphysio": [
    "660a61776a80d359d40dce62",
@@ -3706,8 +3708,8 @@
   "lib": "kineti",
   "view": "side",
   "props": [
-   "band-fL-hL",
-   "band-fL-hR"
+   "band-uL-hL",
+   "band-uL-hR"
   ],
   "pocketphysio": [
    "65a9272053a15212d048e7df"
@@ -3717,8 +3719,8 @@
   "lib": "kineti",
   "view": "side3q",
   "props": [
-   "band-hL-B",
-   "band-hR-B"
+   "band-hL-sL",
+   "band-hR-sR"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7e3e"
@@ -3778,7 +3780,7 @@
  },
  "kineti-band-squat-arms-overhead": {
   "lib": "kineti",
-  "view": "side3q",
+  "view": "side",
   "props": [
    "band-hL-Flo",
    "band-hR-Flo"
@@ -3789,7 +3791,7 @@
  },
  "kineti-band-row-external-rotation": {
   "lib": "kineti",
-  "view": "front3q",
+  "view": "side3q",
   "props": [
    "band-hL-F",
    "band-hR-F"
@@ -3826,8 +3828,7 @@
   "lib": "kineti",
   "view": "side3q",
   "props": [
-   "band-hL-Blo",
-   "band-hR-Blo"
+   "bandanchor"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7ca9"
@@ -3880,7 +3881,7 @@
  },
  "kineti-ball-seated-band-er-flexion": {
   "lib": "kineti",
-  "view": "side3q",
+  "view": "front",
   "props": [
    "swissseat",
    "band-hL-hR"
@@ -3906,7 +3907,7 @@
   "view": "front",
   "props": [
    "chair",
-   "band-hR-L"
+   "band-hR-Llo"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7cc1"
@@ -4002,7 +4003,7 @@
  },
  "kineti-stick-extension": {
   "lib": "kineti",
-  "view": "back3q",
+  "view": "side",
   "props": [
    "stick"
   ],
@@ -4353,7 +4354,8 @@
   "lib": "kineti",
   "view": "side",
   "props": [
-   "step"
+   "step",
+   "support"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7e81"
@@ -4709,7 +4711,7 @@
  },
  "kineti-single-leg-ball-roll": {
   "lib": "kineti",
-  "view": "side3q",
+  "view": "front3q",
   "props": [
    "pball-v-fR"
   ],
@@ -5644,7 +5646,7 @@
   "view": "front3q",
   "props": [
    "chair",
-   "dumbbell"
+   "dumbbellR"
   ],
   "pocketphysio": [
    "660a6145b08ac7518f1f8042",
@@ -6004,7 +6006,8 @@
   "props": [],
   "pocketphysio": [
    "65b09dc54ad825d030407231"
-  ]
+  ],
+  "frame": "upper"
  },
  "front-raise": {
   "lib": "deskbreak",
@@ -6026,7 +6029,7 @@
  },
  "standing-forward-fold-soft": {
   "lib": "deskbreak",
-  "view": "side3q",
+  "view": "front3q",
   "props": [],
   "pocketphysio": [
    "65a9272053a15212d048e84f"
@@ -6041,7 +6044,8 @@
    "65b09dc54ad825d0304073d7",
    "65b09dc54ad825d0304073dc",
    "660a6145b08ac7518f1f818f"
-  ]
+  ],
+  "frame": "upper"
  },
  "standing-snow-angel": {
   "lib": "deskbreak",
@@ -6142,7 +6146,7 @@
  },
  "kineti-band-knee-medial-squat": {
   "lib": "kineti",
-  "view": "rside3q",
+  "view": "front",
   "props": [
    "side",
    "band-kL-R"
@@ -6317,7 +6321,8 @@
    "65b09dc54ad825d030407236",
    "65a9272053a15212d048e643",
    "65a9272053a15212d048e653"
-  ]
+  ],
+  "frame": "upper"
  },
  "kineti-supine-head-lift": {
   "lib": "kineti",
@@ -6400,7 +6405,7 @@
  },
  "kineti-push-up-rotation": {
   "lib": "kineti",
-  "view": "front3q",
+  "view": "side",
   "props": [],
   "pocketphysio": [
    "673c9258e10df73c8302d761",
@@ -6512,7 +6517,7 @@
   "lib": "kineti",
   "view": "front3q",
   "props": [
-   "band-fR-fL"
+   "band-dR-dL"
   ],
   "pocketphysio": [
    "660a6144b08ac7518f1f7d7f"
@@ -6583,7 +6588,7 @@
  },
  "kineti-side-plank-knees": {
   "lib": "kineti",
-  "view": "front",
+  "view": "side3q",
   "props": [],
   "pocketphysio": [
    "65a9272053a15212d048e6fc"
@@ -6591,7 +6596,7 @@
  },
  "kineti-sleeper-stretch": {
   "lib": "kineti",
-  "view": "top3q",
+  "view": "side3q",
   "props": [],
   "pocketphysio": [
    "65a9272053a15212d048e90b"
@@ -6601,7 +6606,7 @@
   "lib": "kineti",
   "view": "top3q",
   "props": [
-   "dumbbell"
+   "dumbbellL"
   ],
   "pocketphysio": [
    "660a6145b08ac7518f1f804f"
@@ -6884,9 +6889,7 @@
  "kineti-iso-shoulder-ir-abdomen": {
   "lib": "kineti",
   "view": "front3q",
-  "props": [
-   "wallat-hR-Lp"
-  ],
+  "props": [],
   "pocketphysio": [
    "660a6145b08ac7518f1f8048"
   ]
@@ -6894,9 +6897,7 @@
  "kineti-iso-hip-extension-standing": {
   "lib": "kineti",
   "view": "side3q",
-  "props": [
-   "wallat-aL-B"
-  ],
+  "props": [],
   "pocketphysio": [
    "65b09dc54ad825d030407264"
   ]

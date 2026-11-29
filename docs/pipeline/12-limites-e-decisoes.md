@@ -13,6 +13,7 @@
 | 14/11 | Lottie aprovado. Pedidos: mãos melhores, sem piscar, props |
 | 15/11 | Correção da mão em garra testada e **não aplicada**. Não aplicar sem perguntar de novo |
 | 15/11 | Badge do catálogo continua mostrando o status da correção, e não o veredito final |
+| 24/11 | Correção da mão em garra (`plant_hands.py`) aplicada com aprovação do dono; `anchor: "pelvis"` e props unilaterais/sola/wallpress/marks adicionados; Lottie limitado restrito no catálogo |
 
 ## Pendências abertas (33 no 3D)
 

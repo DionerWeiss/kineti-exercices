@@ -29,6 +29,14 @@ FINGERS_REST = Vector((0, 0, -1))
 CONTACT_Z = 0.004  # the palm's lowest point after planting
 NECK_EXT = np.radians(18)  # face down on the hands, the head comes up into line with the spine
 WRIST_MAX = 94.0  # deg: a planted hand's wrist bend off the forearm (motion_review allows 90 + 5 under load)
+# the avatar's palm is not flat along its hand bone: with the bone level only the fingertips touch and the heel of
+# the hand stays ~4 cm up. A planted hand's bone is tipped fingers-up by this much so heel and fingertips rest
+# together (measured 15/11 on plank-full and the bridge: 22 deg heel 1.5 cm, 30 deg heel 0.4 / tips 0.4, 38 deg tips up)
+SOLE_TILT = float(os.environ.get('PLANT_SOLE_TILT', 30.0))
+REST_GAIN = float(os.environ.get('PLANT_REST_GAIN', 3.0))
+HEAD_LEN = float(os.environ.get('PLANT_HEAD_LEN', 0.25))  # base of the neck to the crown
+RIM_MAX = float(os.environ.get('UNCLIP_RIM_MAX', 0.07))  # unclip: deeper hits on the shell's open rim are false
+BYHEAD = [float(v) for v in os.environ.get('PLANT_BYHEAD', '0.18,0.23').split(',')]  # lying: wrist this near the head axis = hand by the head (old: neck bone only, 0.12-0.17)
 ARM_GROUPS = ('armL', 'armR', 'elbowL', 'elbowR', 'handL', 'handR')
 
 
@@ -50,7 +58,7 @@ def horiz(v):
 
 
 class Planter:
-    def __init__(self, scene, arm, body, hf=None):
+    def __init__(self, scene, arm, body, hf=None, tilt=0.0):
         self.scene, self.arm, self.body = scene, arm, body
         self.hf = hf or height_field(None)  # support height under each point (floor + the move's ground boxes)
         n = len(body.data.vertices)
@@ -60,11 +68,16 @@ class Planter:
         for v in body.data.vertices:
             for g in v.groups:
                 W[inv[g.group]][v.index] = g.weight
+        for k in list(W):  # ossos auxiliares: armSwing*X conta como armX; clavX (escápula, b8) como spine
+            al = _alias(k)
+            if al != k and al in W:
+                W[al] = W[al] + W[k]
         self.hand = {s: W['hand' + s] > 0.5 for s in 'LR'}
         self.chest = W['spine'] > 0.5
         self.pelvis = W['hips'] > 0.5
         arm_w = sum(W[g] for g in ARM_GROUPS if g in W)
         self.rest_of_body = arm_w < 0.2
+        self.tilt_sole = {s: np.radians(tilt) for s in 'LR'}
 
     def update(self):
         bpy.context.view_layer.update()
@@ -120,16 +133,32 @@ class Planter:
         M = self.world(name)
         R = M.to_3x3() @ self.arm.data.bones[name].matrix_local.to_3x3().inverted()
         fd, pn = R @ FINGERS_REST, R @ PALM_REST[s]
-        Q = frame_rot(fd, pn, fingers if fingers is not None else self.finger_target(s), Vector((0, 0, -1))).to_quaternion()
+        ft = fingers if fingers is not None else self.finger_target(s)
+        # the avatar's palm is not flat along the hand bone: with the bone level the fingertips touch and the heel of
+        # the hand stays ~4 cm up (a claw). Tip the target up by the sole's tilt so heel and fingertips rest together.
+        th = self.tilt_sole[s]
+        # (a forearm leaning back past vertical, fingers forward -- seated, hands behind the hips -- would over-extend
+        # the wrist: the tilt fades out there and the hand keeps the old capped bend)
+        fa0 = (self.head(name) - self.head('elbow' + s)).normalized()
+        lean = np.degrees(fa0.angle(ft)) if ft.length > 1e-6 else 90.0
+        th *= 1 - smooth(lean, 95.0, 115.0)
+        ax = ft.cross(UP)
+        if ax.length > 1e-4 and th:
+            ft = Matrix.Rotation(th, 3, ax.normalized()) @ ft
+            down = Matrix.Rotation(th, 3, ax.normalized()) @ Vector((0, 0, -1))
+        else:
+            down = Vector((0, 0, -1))
+        Q = frame_rot(fd, pn, ft, down).to_quaternion()
         # at most WRIST_MAX of bend off the forearm (approved 13/11: 90 deg with the palm bearing weight): a forearm
         # leaning back past vertical leaves the heel of the hand a little up instead of over-extending the wrist
         fa = (self.head(name) - self.head('elbow' + s)).normalized()
         bend = lambda q: np.degrees((q @ fd).angle(fa)) if (q @ fd).length > 1e-6 else 0.0  # noqa: E731
-        if bend(Quaternion().slerp(Q, w)) > WRIST_MAX:
+        cap = WRIST_MAX + np.degrees(th)  # (the bend of the palm's sole off the forearm stays within WRIST_MAX)
+        if bend(Quaternion().slerp(Q, w)) > cap:
             lo, hi = 0.0, w
             for _ in range(20):
                 mid = (lo + hi) / 2
-                lo, hi = (mid, hi) if bend(Quaternion().slerp(Q, mid)) <= WRIST_MAX else (lo, mid)
+                lo, hi = (mid, hi) if bend(Quaternion().slerp(Q, mid)) <= cap else (lo, mid)
             w = lo
         Q = Quaternion().slerp(Q, w)
         wr = M.translation.copy()
@@ -258,6 +287,24 @@ def height_field(ground):
     return hf
 
 
+def _alias(nm):
+    """Helper bones count as their body part: armSwing*X (twist, v11 b7/b8) -> armX, clavX (scapula, b8) -> spine."""
+    if nm.startswith('armSwing'):
+        return 'arm' + nm[-1]
+    return 'spine' if nm in ('clavL', 'clavR') else nm
+
+
+def _dom_group(gs, gi):
+    """Strongest group of a vertex, with the helper bones summed into their body part (_alias)."""
+    ig = {v: k for k, v in gi.items()}
+    acc = {}
+    for g in gs:
+        nm = ig.get(g.group, '')
+        k = gi[_alias(nm)] if _alias(nm) != nm and _alias(nm) in gi else g.group
+        acc[k] = acc.get(k, 0.0) + g.weight
+    return max(acc, key=acc.get)
+
+
 GROUPS = ('hips', 'spine', 'neck', 'armL', 'elbowL', 'armR', 'elbowR', 'legL', 'kneeL', 'footL', 'legR', 'kneeR', 'footR')
 
 
@@ -266,9 +313,13 @@ def dominant_groups(mesh):
     gi = {g.index: g.name for g in mesh.vertex_groups}
     out = np.full(len(mesh.data.vertices), -1)
     for v in mesh.data.vertices:
-        gs = [g for g in v.groups if gi[g.group] in GROUPS + ('handL', 'handR')]
-        if gs:
-            n = gi[max(gs, key=lambda g: g.weight).group]
+        acc = {}
+        for g in v.groups:  # ossos auxiliares somam na parte do corpo (_alias)
+            nm = _alias(gi[g.group])
+            if nm in GROUPS + ('handL', 'handR'):
+                acc[nm] = acc.get(nm, 0.0) + g.weight
+        if acc:
+            n = max(acc, key=acc.get)
             out[v.index] = GROUPS.index(n) if n in GROUPS else -1
     return out
 
@@ -362,7 +413,7 @@ def clear_limbs(scene, arm, body, act, ground, set_action):
     for v in body.data.vertices:
         gs = [g for g in v.groups if g.group not in (gi.get('lp_joints'), gi.get('prop'))]
         if gs:
-            dom[v.index] = max(gs, key=lambda g: g.weight).group
+            dom[v.index] = _dom_group(gs, gi)
     LIMBS = {'L': ('armL', ('elbowL',)), 'R': ('armR', ('elbowR',)), 'lL': ('legL', ('kneeL', 'footL')), 'lR': ('legR', ('kneeR', 'footR'))}
     masks = {k: np.isin(dom, [gi[g] for g in gs]) for k, (_, gs) in LIMBS.items()}
     set_action(act)
@@ -440,7 +491,7 @@ def unclip_arms(scene, arm, body, act, set_action, support=None):
     for v in body.data.vertices:
         gs = [g for g in v.groups if g.group not in (gi.get('lp_joints'), gi.get('prop'))]
         if gs:
-            dom[v.index] = max(gs, key=lambda g: g.weight).group
+            dom[v.index] = _dom_group(gs, gi)
     pg = np.array([np.bincount(dom[list(p.vertices)][dom[list(p.vertices)] >= 0], minlength=len(gi)).argmax()
                    if (dom[list(p.vertices)] >= 0).any() else -1 for p in body.data.polygons])
     polys = [tuple(p.vertices) for p in body.data.polygons]
@@ -448,6 +499,19 @@ def unclip_arms(scene, arm, body, act, set_action, support=None):
     # read 11 cm "inside" its open top: the push drove the arm into the trunk)
     tgts = [[polys[k] for k in np.flatnonzero(np.isin(pg, [gi[g] for g in ('spine', 'hips', 'neck', 'legL', 'legR', 'kneeL', 'kneeR', 'footL', 'footR') if g in gi]))]]
     A = {s: np.flatnonzero(np.isin(dom, [gi['elbow' + s], gi['hand' + s]])) for s in 'LR'}
+    # the shell is open where the arms were cut away: near that rim the nearest face can face any way, and a forearm
+    # folded on the sleeve (elbow bent 135 deg, hands behind the head) or a hand by the shoulder read 10-12 cm
+    # "inside" (the search radius) and the arm was pushed away. Hits deeper than RIM_MAX on faces within two rings
+    # of the rim are dropped (real forearm/hand penetrations measured on the 688 jobs: <= 7 cm; 27/11)
+    from collections import Counter
+    ec = Counter()
+    for pv in tgts[0]:
+        for i_ in range(len(pv)):
+            ec[tuple(sorted((pv[i_], pv[(i_ + 1) % len(pv)])))] += 1
+    rimv = {v for e, c in ec.items() if c == 1 for v in e}
+    for _ in range(2):
+        rimv |= {v for pv in tgts[0] if any(x in rimv for x in pv) for v in pv}
+    rimf = [np.array([any(v in rimv for v in pv) for pv in tgt]) for tgt in tgts]
 
     def depth(P, idx, base=None):
         """Deepest vertex of idx inside one of the shells, beyond its own depth at rest (base: {vertex: [per shell]})."""
@@ -458,8 +522,10 @@ def unclip_arms(scene, arm, body, act, set_action, support=None):
             tr = BVHTree.FromPolygons(V, tgt)
             for k in idx:
                 v = Vector(P[k])
-                loc, nor, _, d = tr.find_nearest(v, 0.12)
+                loc, nor, fi, d = tr.find_nearest(v, 0.12)
                 di = d if loc is not None and (v - loc).dot(nor) < -0.7 * d else 0.0
+                if di > RIM_MAX and rimf[t][fi]:
+                    di = 0.0
                 out.setdefault(k, []).append(di)
                 if base is not None:
                     di -= base[k][t]
@@ -546,7 +612,7 @@ def unclip_arms(scene, arm, body, act, set_action, support=None):
     return new
 
 
-def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_sides=()):
+def _plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_sides=(), tilt=0.0, gain=1.0):
     """sides: the hands that may plant (not holding anything). set_action(a) assigns a to the armature.
     ground: the move's height field (kineti_builder "ground"): hands also plant on its boxes (a chair seat, a step,
     the bed). flat: hands resting on a prop that is drawn under them afterwards (table, chair back): they only turn
@@ -557,7 +623,8 @@ def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_si
         return act, {}
     f0, f1 = (int(round(v)) for v in act.frame_range)
     frames = list(range(f0, f1 + 1))
-    pl = Planter(scene, arm, body, height_field(ground))
+    pl = Planter(scene, arm, body, height_field(ground), tilt=tilt)
+    dorsal = bool(act.get('dorsal'))
     set_action(act)
     basis = {}
     for f in frames:
@@ -605,9 +672,29 @@ def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_si
             # (and the hand well away from the feet: a standing windmill reaching for the opposite foot is not a hand
             # support; tilting the body onto it tipped the figure over)
             near_foot = min(horiz(wr - pl.head('foot' + t)).length for t in 'LR')
-            W[s][i] = smooth(-low, -0.12, -0.06) * smooth(near_foot, 0.3, 0.4) * smooth(fore, 0.03, 0.06) * smooth(steep, 0.12, 0.25) * smooth(el_up, 0.08, 0.12)
+            # lying with the hands behind or beside the head (crunch, hands-behind-head stretch): not a support and not
+            # a hand lying on the floor -- planting spread the palms on the floor under the head (wrist 106 deg, pops)
+            # (the segment runs from the base of the neck to the crown, 25 cm: the neck bone alone is 6 cm and a hand on
+            # the back of the skull with the trunk half turned (twisting crunch) was 13-17 cm from it and got planted)
+            # (face up only: face down -- a low lunge with the hands on the floor by the head -- the hands do lie on it)
+            nh, nt = pl.head('neck'), pl.arm.matrix_world @ pl.arm.pose.bones['neck'].tail
+            hl, bh0, bh1 = (HEAD_LEN, BYHEAD[0], BYHEAD[1]) if not down[i] else ((nt - nh).length, 0.12, 0.17)
+            nt = nh + (nt - nh).normalized() * hl
+            u = max(0.0, min(1.0, (wr - nh).dot(nt - nh) / max((nt - nh).length_squared, 1e-9)))
+            by_head = (1 - smooth((wr - (nh + (nt - nh) * u)).length, bh0, bh1)) if lying[i] else 0.0  # (wrist on the back of the skull: ~16 cm from its axis)
+            if os.environ.get('PLANT_DEBUG') and i % 6 == 0:
+                print('PLANTHEAD', f, s, round((wr - (nh + (nt - nh) * u)).length, 3), round(by_head, 2))
+            W[s][i] = smooth(-low, -0.12, -0.06) * smooth(near_foot, 0.3, 0.4) * smooth(fore, 0.03, 0.06) * smooth(steep, 0.12, 0.25) * smooth(el_up, 0.08, 0.12) * (1 - by_head)
             Rw[s][i] = (smooth(-low, -0.05, -0.025) * (1 - smooth(steep, 0.12, 0.3)) * (1 - smooth(el_up, 0.14, 0.2))
-                        * (1 - smooth(abs(steep) if fore < 0 else 0, 0.5, 0.7)))
+                        * (1 - smooth(abs(steep) if fore < 0 else 0, 0.5, 0.7))) * (1 - by_head)
+            if dorsal:  # (move "dorsal": thread-the-needle) a hand whose palm faces up in the pose rests on its back:
+                # not a support and not flattened palm down (planting turned it over and bent the wrist to 124 deg)
+                Rh = pl.world('hand' + s).to_3x3() @ arm.data.bones['hand' + s].matrix_local.to_3x3().inverted()
+                up = smooth((Rh @ PALM_REST[s]).z, 0.1, 0.4)
+                if os.environ.get('PLANT_DEBUG') and i % 6 == 0:
+                    print('PLANTDORSAL', f, s, round((Rh @ PALM_REST[s]).z, 2), round(up, 2))
+                W[s][i] *= 1 - up
+                Rw[s][i] *= 1 - up
             if os.environ.get('PLANT_DEBUG') and i % 6 == 0:
                 print('PLANTDBG', f, s, round(low, 3), round(fore, 3), round(steep, 2), round(el_up, 3), 'W', round(W[s][i], 2), 'R', round(Rw[s][i], 2))
     # a looping move (last frame = first) is smoothed around the seam, or the hand turns at the loop (94 deg)
@@ -619,6 +706,9 @@ def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_si
         W[s] = smooth_track(W[s], cyc, 3, 21)  # (a hand leaving the floor in a bird dog turned 18 deg/frame over 13)
         Rw[s] = smooth_track(Rw[s], cyc)
         Rw[s] = Rw[s] * (1 - np.clip(W[s], 0, 1))  # a support wins
+        # a hand lying on the floor lies on it fully: a partial weight (0.25-0.5 with the arm by the side) left it half
+        # turned, the fingertips down and the heel of the hand up (a claw); the ramp in and out stays smooth
+        Rw[s] = np.clip(Rw[s] * gain, 0, 1)
     # a hand on the floor does not turn: through each stretch of support its fingers keep the direction they have
     # where it bears most weight (finger_target switches from "to the head" to "to the front" as the trunk rises:
     # in a table-to-down-dog the planted hand spun 134 deg in a frame)
@@ -713,3 +803,70 @@ def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_si
     for s in rest:
         W[s] = np.maximum(W.get(s, 0), Rw[s])
     return new, W
+
+
+def contact_stats(scene, arm, body, act, W, set_action, ground, sides):
+    """Per hand, over the frames it bears weight (W > 0.5): lowest point of the hand above the support (min and
+    median), the heel of the hand above its lowest point (median: the claw), and how far the hand travels (ptp of the
+    hand's centroid, xy)."""
+    pl = Planter(scene, arm, body, height_field(ground))
+    set_action(act)
+    f0, f1 = (int(round(v)) for v in act.frame_range)
+    out = {}
+    rec = {s: [] for s in sides}
+    for i, f in enumerate(range(f0, f1 + 1)):
+        on = [s for s in sides if s in W and W[s][i] > 0.5]
+        if not on:
+            continue
+        scene.frame_set(f)
+        P = pl.verts()
+        for s in on:
+            H = P[pl.hand[s]]
+            z = pl.above(H)
+            wr = np.array(pl.head('hand' + s))
+            heel = z[np.linalg.norm(H - wr, axis=1) < 0.06]
+            rec[s].append((z.min(), (heel.min() if len(heel) else z.min()) - z.min(), *H[:, :2].mean(0)))
+    for s, r in rec.items():
+        if len(r) < 3:
+            continue
+        r = np.array(r)
+        out[s] = {'pen': float(r[:, 0].min()) * 100, 'gap': float(np.median(r[:, 0])) * 100,
+                  'claw': float(np.median(r[:, 1])) * 100, 'slide': float(np.ptp(r[:, 2:], axis=0).max()) * 100}
+    return out
+
+
+def plant(scene, arm, body, act, sides, set_action, ground=None, flat=(), pin_sides=()):
+    """_plant with the flat-palm fix (SOLE_TILT, REST_GAIN), kept only where it is no worse than the plain planting:
+    on every hand no deeper into the support, no further off it, no more sliding, and less of a claw. Otherwise the
+    plain planting (approved 13/11) is used for the whole move."""
+    new, Wn = _plant(scene, arm, body, act, sides, set_action, ground, flat, pin_sides, SOLE_TILT, REST_GAIN)
+    if new is act or not (SOLE_TILT or REST_GAIN != 1.0):
+        return new, Wn
+    old, Wo = _plant(scene, arm, body, act, sides, set_action, ground, flat, pin_sides, 0.0, 1.0)
+    if old is act:
+        return new, Wn
+    chk = [s for s in sides if s not in flat]
+    Wmax = {s: np.maximum(Wn.get(s, 0), Wo.get(s, 0)) for s in chk if s in Wn or s in Wo}
+    a = contact_stats(scene, arm, body, new, Wmax, set_action, ground, chk)
+    b = contact_stats(scene, arm, body, old, Wmax, set_action, ground, chk)
+    why = []
+    for s in set(a) | set(b):
+        if s not in a or s not in b:
+            why.append(f'{s} missing')
+            continue
+        n_, o_ = a[s], b[s]
+        if n_['pen'] < min(o_['pen'], -1.0) - 0.5:
+            why.append(f"{s} pen {o_['pen']:.1f}->{n_['pen']:.1f}")
+        if n_['gap'] > o_['gap'] + 1.0:
+            why.append(f"{s} gap {o_['gap']:.1f}->{n_['gap']:.1f}")
+        if n_['slide'] > o_['slide'] + 2.0:
+            why.append(f"{s} slide {o_['slide']:.1f}->{n_['slide']:.1f}")
+        if n_['claw'] > o_['claw'] + 0.5:
+            why.append(f"{s} claw {o_['claw']:.1f}->{n_['claw']:.1f}")
+    keep_new = not why
+    print('PLANTFIX', act.name, 'new' if keep_new else 'old', '; '.join(why) or
+          ' '.join(f"{s} claw {b[s]['claw']:.1f}->{a[s]['claw']:.1f}" for s in sorted(a) if s in b))
+    drop = old if keep_new else new
+    bpy.data.actions.remove(drop)
+    set_action(new if keep_new else old)
+    return (new, Wn) if keep_new else (old, Wo)

@@ -6,7 +6,7 @@ type Choice = "manequim" | "lottie" | "render3d" | "";
 type Item = {
   id: string; videoId: string; nome: string; desc: string; foco: string; area: string; props: string; lote: string;
   pp: { id: string; nome: string }[];
-  man: boolean; lottie: { video: boolean; view: string; status: string; motivo: string }; r3d: string;
+  man: boolean; lottie: { video: boolean; view: string; status: string; motivo: string }; r3d: string; v2?: string;
   val: string; val_txt: string; vis: string; vis_txt: string;
   fix: { lote: string; status: string; correcao: string; motivo: string } | null; pend: string[];
 };
@@ -98,9 +98,9 @@ export function Catalog({ items, stamp }: { items: Item[]; stamp: string }) {
     sidetop: "Vista lateral de cima",
   };
   const formats: { key: Exclude<Choice, "">; label: string; available: boolean; selectable: boolean; limited: boolean; recommended: boolean; detail: string }[] = item ? [
-    { key: "manequim", label: "Manequim", available: item.man, selectable: item.man, limited: false, recommended: false, detail: "" },
+    { key: "manequim" as const, label: "Manequim", available: item.man, selectable: item.man, limited: false, recommended: false, detail: "" },
     {
-      key: "lottie",
+      key: "lottie" as const,
       label: "Lottie",
       available: item.lottie.video,
       selectable: item.lottie.video && !lottieLimited,
@@ -114,21 +114,21 @@ export function Catalog({ items, stamp }: { items: Item[]; stamp: string }) {
       ].filter(Boolean).join(" · "),
     },
     {
-      key: "render3d",
-      label: "Render 3D",
-      available: item.r3d !== "sem vídeo",
-      selectable: item.r3d !== "sem vídeo",
+      key: "render3d" as const,
+      label: item.v2 ? "Vídeo aprovado" : "Render 3D",
+      available: !!item.v2 || item.r3d !== "sem vídeo",
+      selectable: !!item.v2 || item.r3d !== "sem vídeo",
       limited: false,
       recommended: lottieLimited && item.r3d !== "sem vídeo",
       detail: [
-        item.r3d === "aguardando re-render" ? "Versão anterior, aguardando re-render" : "",
+        item.v2 ? "Personagem novo, aprovado" : item.r3d === "aguardando re-render" ? "Versão anterior, aguardando re-render" : "",
         lottieLimited && item.r3d !== "sem vídeo" ? "Recomendado (Lottie com limitação)" : "",
       ].filter(Boolean).join(" · "),
     },
-  ] : [];
+  ].filter((format) => !item.v2 || format.key === "render3d") : [];   // exercício com vídeo aprovado mostra só esse vídeo
 
   return <div className="space-y-5">
-    <div><h1 className="text-2xl font-semibold">Catálogo de exercícios</h1><p className="mt-1 text-sm text-muted">Escolha um exercício, compare as três versões e selecione sua favorita. Dados de {stamp}.</p></div>
+    <div><h1 className="text-2xl font-semibold">Catálogo de exercícios</h1><p className="mt-1 text-sm text-muted">Exercícios com vídeo aprovado. Escolha um exercício para assistir e deixar sua nota. Dados de {stamp}.</p></div>
     <div className="flex flex-wrap gap-2">
       <input className={`${field} min-w-0 basis-full flex-1 sm:basis-auto`} type="search" placeholder="Buscar exercício ou ID" aria-label="Buscar exercício" value={query} onChange={(e) => setQuery(e.target.value)} />
       <select className={field} aria-label="Área" value={area} onChange={(e) => setArea(e.target.value)}><option value="">Todas as áreas</option>{areas.map((value) => <option key={value}>{value}</option>)}</select>
@@ -139,7 +139,7 @@ export function Catalog({ items, stamp }: { items: Item[]; stamp: string }) {
       {item ? <div className="min-w-0 space-y-4">
         <div><h2 ref={exerciseHeading} tabIndex={-1} className="scroll-mt-32 text-xl font-semibold">{item.nome}</h2><p className="mt-1 break-all font-mono text-xs text-muted">{item.videoId}{item.lote ? ` · lote ${item.lote}` : ""}</p></div>
         <div className="flex flex-wrap items-center gap-2"><button className={button} onClick={toggle}>{playing ? "Pausar" : "Tocar juntos"}</button><button className={button} onClick={() => { videos.current.forEach((video) => { if (video) video.currentTime = 0; }); }}>Recomeçar</button><label className="text-sm text-muted">Velocidade <select className={field} value={speed} onChange={(e) => { const value = Number(e.target.value); setSpeed(value); videos.current.forEach((video) => { if (video) video.playbackRate = value; }); }}>{[0.5, 0.75, 1, 1.25, 1.5, 2].map((value) => <option key={value} value={value}>{value}×</option>)}</select></label></div>
-        <fieldset><legend className="mb-1 text-base font-semibold">Escolha sua versão favorita</legend><p className="mb-3 text-sm text-muted">Assista aos vídeos e selecione uma opção. Depois, salve sua avaliação.</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{formats.map((format, index) => <section key={format.key} className={`overflow-hidden rounded-xl border bg-surface ${current.choice === format.key ? "border-brand ring-1 ring-brand" : "border-border"}`}><div className="flex items-center justify-between gap-2 px-3 py-3"><h3 className="text-sm font-semibold">{format.label}</h3>{format.recommended && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">Recomendado</span>}{format.limited && <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">Limitação 2D</span>}</div><div className="flex aspect-video items-center justify-center bg-ink text-center text-xs text-white/70">{format.available ? <video key={`${item.id}-${format.key}`} ref={(node) => { videos.current[index] = node; }} className="h-full w-full object-contain" src={`/api/catalogo/video/${format.key}/${encodeURIComponent(item.videoId)}`} controls muted loop playsInline preload="metadata" /> : "Vídeo indisponível"}</div>{format.detail && <p className="px-3 pt-3 text-xs text-muted">{format.detail}</p>}<label className={`flex min-h-12 items-center gap-2 px-3 py-3 text-sm font-medium ${format.selectable && ready ? "cursor-pointer" : "text-muted"}`}><input type="radio" name="choice" value={format.key} checked={current.choice === format.key} onChange={() => update({ choice: format.key })} disabled={!ready || !format.selectable} className="h-4 w-4 accent-brand" />{current.choice === format.key ? (format.limited ? "Selecionado (trocar para 3D)" : "Selecionado") : format.selectable ? "Escolher esta versão" : format.limited ? "Bloqueado (usar Render 3D)" : "Indisponível"}</label></section>)}</div></fieldset>
+        <fieldset><legend className="mb-1 text-base font-semibold">Escolha sua versão favorita</legend><p className="mb-3 text-sm text-muted">Assista aos vídeos e selecione uma opção. Depois, salve sua avaliação.</p><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{formats.map((format, index) => <section key={format.key} className={`overflow-hidden rounded-xl border bg-surface ${current.choice === format.key ? "border-brand ring-1 ring-brand" : "border-border"}`}><div className="flex items-center justify-between gap-2 px-3 py-3"><h3 className="text-sm font-semibold">{format.label}</h3>{format.recommended && <span className="rounded-full bg-brand-soft px-2 py-0.5 text-xs font-medium text-brand">Recomendado</span>}{format.limited && <span className="rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">Limitação 2D</span>}</div><div className="flex aspect-video items-center justify-center bg-ink text-center text-xs text-white/70">{format.available ? <video key={`${item.id}-${format.key}`} ref={(node) => { videos.current[index] = node; }} className="h-full w-full object-contain" src={`/api/catalogo/video/${format.key === "render3d" && item.v2 ? "personagem2" : format.key}/${encodeURIComponent(item.videoId)}`} controls muted loop playsInline preload="metadata" /> : "Vídeo indisponível"}</div>{format.detail && <p className="px-3 pt-3 text-xs text-muted">{format.detail}</p>}<label className={`flex min-h-12 items-center gap-2 px-3 py-3 text-sm font-medium ${format.selectable && ready ? "cursor-pointer" : "text-muted"}`}><input type="radio" name="choice" value={format.key} checked={current.choice === format.key} onChange={() => update({ choice: format.key })} disabled={!ready || !format.selectable} className="h-4 w-4 accent-brand" />{current.choice === format.key ? (format.limited ? "Selecionado (trocar para 3D)" : "Selecionado") : format.selectable ? "Escolher esta versão" : format.limited ? "Bloqueado (usar Render 3D)" : "Indisponível"}</label></section>)}</div></fieldset>
         <div className="grid gap-4 md:grid-cols-2"><section className="rounded-xl border border-border bg-surface p-4"><h3 className="font-semibold">Exercício</h3><p className="mt-2 text-sm">{item.desc}</p><dl className="mt-3 space-y-1 text-sm"><div><dt className="inline font-medium">Foco: </dt><dd className="inline">{item.foco || "—"}</dd></div><div><dt className="inline font-medium">Área: </dt><dd className="inline">{item.area || "—"}</dd></div><div><dt className="inline font-medium">Acessórios: </dt><dd className="inline">{item.props || "—"}</dd></div></dl>{(item.val_txt || item.vis_txt || item.fix?.motivo || item.pend.length > 0) && <div className="mt-4 border-t border-border pt-3 text-sm text-muted"><p className="font-medium text-foreground">Situação</p>{[item.val_txt, item.vis_txt, item.fix?.correcao, item.fix?.motivo, ...item.pend].filter(Boolean).map((text, index) => <p className="mt-1" key={index}>{text}</p>)}</div>}</section>
           <section className="rounded-xl border border-border bg-surface p-4"><h3 className="font-semibold">Sua avaliação</h3>{sharedCount > 1 && <p className="mt-2 text-sm text-muted">Esta avaliação é compartilhada pelos {sharedCount} exercícios que usam este vídeo.</p>}{lottieLimited && current.choice === "lottie" && <p className="mt-2 text-sm font-medium text-brand">Este exercício tem limitação no Lottie 2D; selecione Render 3D ou limpe a escolha.</p>}<p className="mt-2 text-sm text-muted">{current.choice ? `Versão escolhida: ${formats.find((format) => format.key === current.choice)?.label}` : "Nenhuma versão escolhida ainda."}</p>{current.choice && <button type="button" className="mt-1 min-h-11 text-sm font-medium text-brand hover:underline" onClick={() => update({ choice: "" })} disabled={!ready}>Limpar escolha</button>}<label className="mt-3 block text-sm font-medium" htmlFor="note">Minha nota</label><textarea id="note" className={`${field} mt-1 min-h-28 w-full`} value={current.note} maxLength={10000} onChange={(e) => update({ note: e.target.value })} disabled={!ready} placeholder="Anote o que precisa mudar" /><div className="mt-3 flex flex-wrap items-center gap-3"><button className="min-h-11 rounded-lg bg-brand px-4 py-2 text-sm font-medium text-white disabled:opacity-50" onClick={save} disabled={!ready || saving || !dirty}>Salvar avaliação</button><span className="text-sm text-muted" role="status">{status || (dirty ? "Alterações não salvas" : "")}</span></div></section></div>
         <nav aria-label="Navegação entre exercícios" className="flex items-center justify-between gap-3 border-t border-border pt-4">

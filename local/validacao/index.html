@@ -1,0 +1,368 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Validação PP × v11</title>
+<style>
+:root{
+  --bg:#f4f6fa; --panel:#fff; --ink:#172033; --muted:#5b6578; --line:#dde3ec; --soft:#eef2f8;
+  --blue:#2563eb; --ok:#15803d; --ok-bg:#dcfce7; --bad:#b91c1c; --bad-bg:#fee2e2; --warn:#a16207; --warn-bg:#fef3c7;
+  --info:#1d4ed8; --info-bg:#dbeafe; --gray-bg:#eceff4; --video:#0f1522;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#0e131c; --panel:#161d2a; --ink:#e6ebf3; --muted:#9aa6ba; --line:#263044; --soft:#1c2535;
+    --blue:#60a5fa; --ok:#4ade80; --ok-bg:#12321f; --bad:#f87171; --bad-bg:#3b1414; --warn:#fbbf24; --warn-bg:#3a2c0b;
+    --info:#93c5fd; --info-bg:#162a4a; --gray-bg:#232c3d; --video:#05080e;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0e131c; --panel:#161d2a; --ink:#e6ebf3; --muted:#9aa6ba; --line:#263044; --soft:#1c2535;
+  --blue:#60a5fa; --ok:#4ade80; --ok-bg:#12321f; --bad:#f87171; --bad-bg:#3b1414; --warn:#fbbf24; --warn-bg:#3a2c0b;
+  --info:#93c5fd; --info-bg:#162a4a; --gray-bg:#232c3d; --video:#05080e;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+header{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+header h1{font-size:16px;margin:0 6px 0 0;white-space:nowrap}
+.ctl{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:6px 9px}
+#q{flex:1 1 200px;min-width:0;max-width:320px}
+#revisor{width:150px}
+.progress{display:flex;flex-direction:column;gap:3px;min-width:220px;flex:1 1 220px;max-width:360px}
+.progress small{color:var(--muted);font-size:12px}
+.bar{height:6px;border-radius:99px;background:var(--gray-bg);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}
+.bar .a{background:var(--ok)} .bar .r{background:var(--bad)}
+.menu{position:relative}
+.menu-list{position:absolute;right:0;top:calc(100% + 4px);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:6px;min-width:230px;z-index:10;box-shadow:0 8px 24px rgba(0,0,0,.15)}
+.menu-list a{display:block;padding:7px 10px;border-radius:6px;color:var(--ink);text-decoration:none}
+.menu-list a:hover{background:var(--soft)}
+.menu-list p{margin:6px 10px 2px;font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.wrap{flex:1;display:flex;min-height:0}
+aside{width:290px;flex:none;border-right:1px solid var(--line);background:var(--panel);display:flex;flex-direction:column;min-height:0}
+aside .count{padding:8px 14px;color:var(--muted);font-size:12px;border-bottom:1px solid var(--line)}
+#list{overflow:auto;flex:1}
+.item{width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:8px 14px;cursor:pointer;display:flex;gap:8px;align-items:flex-start}
+.item:hover{background:var(--soft)}
+.item.sel{background:var(--info-bg);box-shadow:inset 3px 0 0 var(--blue)}
+.item .t{flex:1;min-width:0}
+.item .n{display:block;font-weight:600}
+.item .s{display:block;color:var(--muted);font-size:12px;font-family:ui-monospace,Consolas,monospace;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dot{flex:none;width:10px;height:10px;border-radius:50%;margin-top:5px;background:var(--gray-bg);border:1px solid var(--line)}
+.dot.aprovado{background:var(--ok);border-color:var(--ok)} .dot.reprovado{background:var(--bad);border-color:var(--bad)}
+main{flex:1;overflow:auto;padding:14px 16px 28px;min-width:0}
+.title{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.title h2{margin:0;font-size:20px}
+.title code{color:var(--muted);font-size:12.5px}
+.chip{display:inline-block;border-radius:999px;padding:1px 8px;font-size:11.5px;font-weight:600;background:var(--gray-bg);color:var(--muted);white-space:nowrap}
+.chip.ok{background:var(--ok-bg);color:var(--ok)} .chip.bad{background:var(--bad-bg);color:var(--bad)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)} .chip.info{background:var(--info-bg);color:var(--info)}
+.tabs{display:flex;gap:4px;flex-wrap:wrap;align-items:center;margin-bottom:8px}
+.tab{background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:5px 10px;cursor:pointer}
+.tab[aria-selected="true"]{background:var(--blue);border-color:var(--blue);color:#fff}
+.tab:disabled{opacity:.45;cursor:not-allowed}
+.tabs .sp{flex:1}
+.help{color:var(--muted);font-size:12px}
+.stage{background:var(--video);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:200px}
+.stage video{display:block;width:100%;max-height:62vh;object-fit:contain;background:var(--video)}
+.stage img{display:block;width:100%;height:auto;background:#fff}
+.stage.folha{background:#fff;display:block}
+.stage .none{color:#9aa6ba;padding:40px;text-align:center}
+.decide{margin-top:12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.decide .row{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-start}
+.choice{display:flex;gap:8px}
+.choice button{border:2px solid var(--line);background:var(--soft);border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;min-width:130px}
+.choice button.aprovado[aria-pressed="true"]{border-color:var(--ok);background:var(--ok-bg);color:var(--ok)}
+.choice button.reprovado[aria-pressed="true"]{border-color:var(--bad);background:var(--bad-bg);color:var(--bad)}
+.why{flex:1 1 320px;display:flex;flex-direction:column;gap:4px}
+.why label{font-weight:600}
+textarea{width:100%;min-height:64px;background:var(--soft);border:1px solid var(--line);border-radius:8px;padding:8px;resize:vertical}
+textarea[aria-invalid="true"]{border-color:var(--bad)}
+.actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:10px}
+.btn{background:var(--blue);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:600}
+.btn.sec{background:var(--soft);color:var(--ink);border:1px solid var(--line)}
+.btn:disabled{opacity:.5;cursor:default}
+#status{font-size:13px}
+#status.err{color:var(--bad);font-weight:600}
+.saved{font-size:12.5px;color:var(--muted)}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;margin-top:12px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.card h3{margin:0 0 8px;font-size:12.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.card p{margin:0 0 8px}
+.kv{display:grid;grid-template-columns:90px 1fr;gap:3px 10px;font-size:13px}
+.kv b{color:var(--muted);font-weight:600}
+.pp{padding:6px 0;border-top:1px solid var(--line);font-size:13px}
+.pp:first-of-type{border-top:0}
+.pp small{display:block;color:var(--muted)}
+.hist{font-size:12.5px;color:var(--muted);margin:0;padding-left:18px}
+.kbd{font-family:ui-monospace,Consolas,monospace;font-size:11px;border:1px solid var(--line);border-radius:4px;padding:0 4px;background:var(--soft)}
+.empty{color:var(--muted);padding:40px;text-align:center}
+@media (max-width:1000px){.cols{grid-template-columns:1fr}}
+@media (max-width:760px){
+  .wrap{flex-direction:column} aside{width:auto;height:30vh;border-right:0;border-bottom:1px solid var(--line)}
+  .choice{width:100%} .choice button{flex:1;min-width:0}
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Validação PP × v11</h1>
+  <div class="progress"><small id="prog">Carregando…</small><div class="bar" aria-hidden="true"><i class="a" id="barA"></i><i class="r" id="barR"></i></div></div>
+  <select id="fDec" class="ctl" aria-label="Mostrar">
+    <option value="pendente">Pendentes</option><option value="aprovado">Aprovados</option>
+    <option value="reprovado">Reprovados</option><option value="">Todos</option>
+  </select>
+  <select id="fLote" class="ctl" aria-label="Lote"></select>
+  <input id="q" class="ctl" type="search" placeholder="Buscar nome, id ou id do PP" aria-label="Buscar">
+  <input id="revisor" class="ctl" type="text" placeholder="Seu nome" aria-label="Seu nome (revisor)" maxlength="100">
+  <div class="menu">
+    <button class="btn sec" id="expBtn" type="button" aria-haspopup="true" aria-expanded="false">Exportar ▾</button>
+    <div class="menu-list" id="expMenu" hidden>
+      <p>CSV (Excel, Planilhas)</p>
+      <a href="/export.csv">Todos os exercícios</a>
+      <a href="/export.csv?decisao=reprovado">Só reprovados</a>
+      <a href="/export.csv?decisao=aprovado">Só aprovados</a>
+      <p>Outros formatos</p>
+      <a href="/export.json">JSON (todos)</a>
+      <a href="/export.sqlite">Banco SQLite (com histórico)</a>
+    </div>
+  </div>
+  <button id="theme" class="btn sec" type="button" title="Tema claro/escuro" aria-label="Alternar tema">◐</button>
+</header>
+<div class="wrap">
+  <aside>
+    <div class="count" id="count"></div>
+    <div id="list" aria-label="Exercícios"></div>
+  </aside>
+  <main id="main"><div class="empty">Carregando…</div></main>
+</div>
+<script>
+(async function(){
+const $ = s => document.querySelector(s);
+const store = {
+  get(k, d){ try { const v = localStorage.getItem(k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const fmt = iso => iso ? new Date(iso).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}) : '';
+const matchChip = m => { const v = norm(m); const c = v === 'igual' ? 'ok' : v === 'proximo' ? 'warn' : ['diferente','removido'].includes(v) ? 'bad' : ''; return `<span class="chip ${c}">${esc(m || 'sem revisão')}</span>`; };
+
+// tema
+const th = store.get('vp_theme', '');
+if (th) document.documentElement.dataset.theme = th;
+$('#theme').onclick = () => {
+  const now = document.documentElement.dataset.theme || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  const nx = now === 'dark' ? 'light' : 'dark';
+  document.documentElement.dataset.theme = nx; store.set('vp_theme', nx);
+};
+
+// menu de exportação
+const expBtn = $('#expBtn'), expMenu = $('#expMenu');
+expBtn.onclick = e => { e.stopPropagation(); expMenu.hidden = !expMenu.hidden; expBtn.setAttribute('aria-expanded', String(!expMenu.hidden)); };
+document.addEventListener('click', () => { expMenu.hidden = true; expBtn.setAttribute('aria-expanded', 'false'); });
+
+let D;
+try { const r = await fetch('/api/itens'); if (!r.ok) throw new Error(); D = await r.json(); }
+catch { $('#main').innerHTML = '<div class="empty">Não foi possível carregar os exercícios. Confira se o servidor está rodando e recarregue.</div>'; return; }
+const items = D.itens, vals = D.validacoes;
+const drafts = {};               // id -> {decisao, motivo} ainda não salvo
+let cur = null, shown = [], view = store.get('vp_view', 'lado'), speed = store.get('vp_speed', 1), busy = false;
+
+$('#revisor').value = store.get('vp_revisor', '');
+$('#revisor').oninput = e => store.set('vp_revisor', e.target.value);
+const lotes = [...new Set(items.map(i => i.lote).filter(Boolean))].sort();
+$('#fLote').innerHTML = '<option value="">Todo lote</option>' + lotes.map(l => `<option value="${esc(l)}">Lote ${esc(l)}</option>`).join('');
+const f0 = store.get('vp_filters', {});
+for (const k of ['fDec','fLote','q']) if (f0[k] != null) $('#' + k).value = f0[k];
+
+const decOf = i => vals[i.id]?.decisao || 'pendente';
+const draftOf = i => drafts[i.id] ?? { decisao: vals[i.id]?.decisao || '', motivo: vals[i.id]?.motivo || '' };
+const dirty = i => { const d = drafts[i.id]; if (!d) return false; const v = vals[i.id]; return d.decisao !== (v?.decisao || '') || d.motivo.trim() !== (v?.motivo || ''); };
+
+function progress(){
+  const n = items.length, a = items.filter(i => decOf(i) === 'aprovado').length, r = items.filter(i => decOf(i) === 'reprovado').length;
+  $('#prog').textContent = `${a + r} de ${n} validados · ${a} aprovados · ${r} reprovados · ${n - a - r} pendentes`;
+  $('#barA').style.width = (100 * a / n) + '%'; $('#barR').style.width = (100 * r / n) + '%';
+}
+
+function match(i){
+  const dec = $('#fDec').value;
+  if (dec && decOf(i) !== dec && !(cur && i.id === cur.id)) return false;   // o atual fica na lista até sair dele
+  if ($('#fLote').value && i.lote !== $('#fLote').value) return false;
+  const q = norm($('#q').value.trim());
+  if (q){ const hay = norm([i.nome, i.id, ...i.pp.map(p => p.id + ' ' + p.nome)].join(' ')); if (!q.split(/\s+/).every(t => hay.includes(t))) return false; }
+  return true;
+}
+
+function renderList(){
+  store.set('vp_filters', {fDec: $('#fDec').value, fLote: $('#fLote').value, q: $('#q').value});
+  shown = items.filter(match);
+  $('#count').textContent = `${shown.length} de ${items.length} exercícios`;
+  $('#list').innerHTML = shown.length ? shown.map((i, n) => `
+    <button type="button" class="item${cur && cur.id === i.id ? ' sel' : ''}" data-n="${n}"${cur && cur.id === i.id ? ' aria-current="true"' : ''}>
+      <span class="dot ${decOf(i)}" title="${decOf(i)}"></span>
+      <span class="t"><span class="n">${esc(i.nome)}</span><span class="s">${esc(i.id)}${i.lote ? ' · lote ' + esc(i.lote) : ''}${dirty(i) ? ' · não salvo' : ''}</span></span>
+    </button>`).join('') : '<div class="empty">Nada com esses filtros.</div>';
+  progress();
+}
+$('#list').addEventListener('click', e => { const el = e.target.closest('.item'); if (el) open(shown[+el.dataset.n]); });
+for (const k of ['fDec','fLote','q']) $('#' + k).addEventListener('input', () => { renderList(); if (!cur && shown[0]) open(shown[0]); });
+
+function stage(i){
+  if (view === 'folha'){
+    if (!i.folhas) return '<div class="none">Sem folha de comparação.</div>';
+    return Array.from({length: i.folhas}, (_, n) => `<img src="/midia/folha/${encodeURIComponent(i.id)}${n ? '_' + (n + 1) : ''}.png" alt="Folha ${n + 1}: quadros de início, pico e retorno do PocketPhysio e da v11">`).join('');
+  }
+  const src = view === 'lado' ? (i.lado ? `/midia/lado/${encodeURIComponent(i.id)}.mp4` : '') : (i.v11 ? `/midia/v11/${encodeURIComponent(i.id)}.mp4` : '');
+  if (!src) return `<div class="none">${view === 'lado' ? 'Sem vídeo do PocketPhysio para pôr lado a lado. Veja “Só v11” e a folha.' : 'Sem vídeo da v11.'}</div>`;
+  return `<video id="vid" src="${src}" autoplay muted loop playsinline controls></video>`;
+}
+
+function open(i){
+  if (!i) return;
+  cur = i;
+  if (view === 'lado' && !i.lado) view = 'v11';
+  location.hash = i.id;
+  const d = draftOf(i), v = vals[i.id];
+  const tabs = [['lado','PP × v11', i.lado], ['v11','Só v11', i.v11], ['folha', `Folha${i.folhas > 1 ? 's (' + i.folhas + ')' : ''}`, i.folhas > 0]];
+  $('#main').innerHTML = `
+    <div class="title"><h2>${esc(i.nome)}</h2><code>${esc(i.id)}</code>${i.lote ? `<span class="chip info">lote ${esc(i.lote)}</span>` : ''}
+      ${v ? `<span class="chip ${v.decisao === 'aprovado' ? 'ok' : 'bad'}">${v.decisao}</span>` : '<span class="chip">pendente</span>'}</div>
+    <div class="tabs" role="tablist" aria-label="Visualização">
+      ${tabs.map(([k, label, ok]) => `<button type="button" class="tab" role="tab" data-view="${k}" aria-selected="${view === k}"${ok ? '' : ' disabled'}>${label}</button>`).join('')}
+      <span class="sp"></span>
+      <label class="help">Velocidade <select id="speed" class="ctl">${[0.25,0.5,0.75,1,1.25,1.5,2].map(s => `<option value="${s}"${s == speed ? ' selected' : ''}>${s}×</option>`).join('')}</select></label>
+    </div>
+    <div class="stage${view === 'folha' ? ' folha' : ''}">${stage(i)}</div>
+    <section class="decide" aria-label="Validação">
+      <div class="row">
+        <div class="choice" role="group" aria-label="Decisão">
+          <button type="button" class="aprovado" data-dec="aprovado" aria-pressed="${d.decisao === 'aprovado'}">✓ Aprovado</button>
+          <button type="button" class="reprovado" data-dec="reprovado" aria-pressed="${d.decisao === 'reprovado'}">✕ Reprovado</button>
+        </div>
+        <div class="why">
+          <label for="motivo" id="motivoLb">${d.decisao === 'reprovado' ? 'Por que foi reprovado? (obrigatório)' : 'Por quê? (opcional se aprovado)'}</label>
+          <textarea id="motivo" maxlength="4000" placeholder="Ex.: braço de baixo sai do chão; ritmo mais rápido que o PP; vista não mostra o giro">${esc(d.motivo)}</textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button type="button" class="btn" id="save">Salvar e próximo</button>
+        ${v ? '<button type="button" class="btn sec" id="undo">Voltar para pendente</button>' : ''}
+        <span id="status" role="status"></span>
+        <span class="sp"></span>
+        <span class="help"><span class="kbd">A</span> aprovar · <span class="kbd">R</span> reprovar · <span class="kbd">Ctrl</span>+<span class="kbd">Enter</span> salvar · <span class="kbd">←</span><span class="kbd">→</span> anterior/próximo · <span class="kbd">espaço</span> pausar · <span class="kbd">V</span> trocar vista</span>
+      </div>
+      ${v ? `<p class="saved">Salvo como <b>${v.decisao}</b>${v.revisor ? ' por ' + esc(v.revisor) : ''} em ${fmt(v.atualizado_em)}.</p>` : ''}
+    </section>
+    <div class="cols">
+      <div class="card"><h3>Exercício</h3>
+        <p>${esc(i.desc)}</p>
+        <div class="kv"><b>Foco</b><span>${esc(i.foco) || '—'}</span><b>Área</b><span>${esc(i.area) || '—'}</span><b>Acessórios</b><span>${esc(i.props) || '—'}</span></div>
+        ${i.situacao.length ? `<h3 style="margin-top:12px">Situação na rodada v11</h3>${i.situacao.map(t => `<p class="help">${esc(t)}</p>`).join('')}` : ''}
+      </div>
+      <div class="card"><h3>PocketPhysio (${i.pp.length})</h3>
+        ${i.pp.map(p => `<div class="pp">${esc(p.nome || p.id)} ${matchChip(p.match)}<small>${esc(p.id)}${p.video ? '' : ' · sem vídeo'}${p.div ? ' · ' + esc(p.div) : ''}</small></div>`).join('') || '<p class="help">Sem referência do PocketPhysio.</p>'}
+        <h3 style="margin-top:12px">Histórico</h3><ul class="hist" id="hist"><li>…</li></ul>
+      </div>
+    </div>`;
+  wire();
+  renderList();
+  document.querySelector('.item.sel')?.scrollIntoView({block: 'nearest'});
+  loadHistory(i);
+}
+
+async function loadHistory(i){
+  try {
+    const r = await fetch(`/api/validacoes/${encodeURIComponent(i.id)}`); if (!r.ok) throw new Error();
+    const { historico } = await r.json();
+    if (cur !== i) return;
+    $('#hist').innerHTML = historico.length ? historico.slice(0, 8).map(h => `<li>${fmt(h.em)} · ${h.decisao ? `<b>${h.decisao}</b>` : 'voltou para pendente'}${h.revisor ? ' · ' + esc(h.revisor) : ''}${h.motivo ? ' — ' + esc(h.motivo) : ''}</li>`).join('') : '<li>Nenhuma validação ainda.</li>';
+  } catch { if (cur === i) $('#hist').innerHTML = '<li>Não foi possível carregar.</li>'; }
+}
+
+function setDraft(patch){
+  drafts[cur.id] = { ...draftOf(cur), ...patch };
+  const d = drafts[cur.id];
+  document.querySelectorAll('[data-dec]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.dec === d.decisao)));
+  $('#motivoLb').textContent = d.decisao === 'reprovado' ? 'Por que foi reprovado? (obrigatório)' : 'Por quê? (opcional se aprovado)';
+  $('#motivo').removeAttribute('aria-invalid');
+  status(dirty(cur) ? 'Alterações não salvas' : '');
+}
+function status(msg, err){ const s = $('#status'); s.textContent = msg; s.className = err ? 'err' : ''; }
+
+function wire(){
+  const vid = $('#vid');
+  if (vid) { vid.playbackRate = speed; vid.addEventListener('loadedmetadata', () => { vid.playbackRate = speed; }); }
+  $('#speed').onchange = e => { speed = +e.target.value; store.set('vp_speed', speed); if ($('#vid')) $('#vid').playbackRate = speed; };
+  document.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { view = b.dataset.view; store.set('vp_view', view); keepDraft(); open(cur); });
+  document.querySelectorAll('[data-dec]').forEach(b => b.onclick = () => { setDraft({ decisao: b.dataset.dec }); if (b.dataset.dec === 'reprovado') $('#motivo').focus(); });
+  $('#motivo').oninput = e => setDraft({ motivo: e.target.value });
+  $('#motivo').onkeydown = e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); save(); } };
+  $('#save').onclick = save;
+  if ($('#undo')) $('#undo').onclick = undo;
+}
+function keepDraft(){ if (cur && $('#motivo')) drafts[cur.id] = { ...draftOf(cur), motivo: $('#motivo').value }; }
+
+function nextAfter(id){
+  const n = shown.findIndex(i => i.id === id);
+  return shown[n + 1] || null;
+}
+
+async function save(){
+  if (busy || !cur) return;
+  const i = cur, d = { ...draftOf(i), motivo: $('#motivo').value.trim() };
+  if (!d.decisao) { status('Escolha Aprovado ou Reprovado.', true); return; }
+  if (d.decisao === 'reprovado' && d.motivo.length < 3) { $('#motivo').setAttribute('aria-invalid', 'true'); $('#motivo').focus(); status('Escreva por que foi reprovado.', true); return; }
+  const nx = nextAfter(i.id);
+  busy = true; $('#save').disabled = true; status('Salvando…');
+  try {
+    const r = await fetch(`/api/validacoes/${encodeURIComponent(i.id)}`, { method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ ...d, revisor: $('#revisor').value }) });
+    const body = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(body.erro || 'Erro ao salvar.');
+    vals[i.id] = body.atual; delete drafts[i.id];
+    if (nx) open(nx); else { open(i); status('Salvo. Era o último da lista.'); }
+  } catch (e) { status(e.message || 'Erro ao salvar. Tente de novo.', true); }
+  finally { busy = false; if ($('#save')) $('#save').disabled = false; }
+}
+
+async function undo(){
+  if (busy || !cur) return;
+  const i = cur; busy = true; status('Desfazendo…');
+  try {
+    const r = await fetch(`/api/validacoes/${encodeURIComponent(i.id)}`, { method: 'DELETE', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({ revisor: $('#revisor').value }) });
+    if (!r.ok) throw new Error();
+    delete vals[i.id]; delete drafts[i.id]; open(i); status('Voltou para pendente.');
+  } catch { status('Não foi possível desfazer.', true); }
+  finally { busy = false; }
+}
+
+function step(dlt){ if (!cur) return; keepDraft(); const n = shown.findIndex(i => i.id === cur.id); const nx = shown[n + dlt]; if (nx) open(nx); }
+
+document.addEventListener('keydown', e => {
+  if (!cur || e.altKey) return;
+  const tag = document.activeElement?.tagName;
+  if (['INPUT','TEXTAREA','SELECT'].includes(tag)) { if (e.key === 'Escape') document.activeElement.blur(); return; }
+  if (e.ctrlKey || e.metaKey) { if (e.key === 'Enter') { e.preventDefault(); save(); } return; }
+  const k = e.key.toLowerCase();
+  if (k === 'a') setDraft({ decisao: 'aprovado' });
+  else if (k === 'r') { e.preventDefault(); setDraft({ decisao: 'reprovado' }); $('#motivo').focus(); }
+  else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); step(1); }
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); step(-1); }
+  else if (e.key === ' ' && tag !== 'BUTTON') { const v = $('#vid'); if (v) { e.preventDefault(); v.paused ? v.play() : v.pause(); } }
+  else if (k === 'v') { const order = ['lado','v11','folha'].filter(x => x === 'lado' ? cur.lado : x === 'v11' ? cur.v11 : cur.folhas); view = order[(order.indexOf(view) + 1) % order.length] || view; store.set('vp_view', view); open(cur); }
+});
+
+window.addEventListener('beforeunload', e => { keepDraft(); if (items.some(dirty)) { e.preventDefault(); e.returnValue = ''; } });
+
+renderList();
+const h = decodeURIComponent(location.hash.slice(1));
+open(items.find(i => i.id === h) || shown[0] || items[0]);
+})();
+</script>
+</body>
+</html>

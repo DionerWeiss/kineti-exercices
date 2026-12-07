@@ -31,6 +31,7 @@ FIX_EXTRA = [Path(p) for p in os.environ.get('CATALOG_FIX_EXTRA', '').split(':')
 OUT = E / 'catalogo'
 LOTTIE = E / 'puppet2d' / 'final'
 V3D = E / 'avatar_man' / 'out' / 'videos_final'
+V2 = E / 'kineti_personagem_v2'   # personagem v2: <pasta>/approved/<job>.mp4 aprovado pelo cliente substitui o Render 3D no catálogo
 PENDENTES = Path(os.environ.get('PENDENTES', str(E / 'avatar_man' / 'ops' / 'pendentes_final.txt')))
 RERENDER_START = datetime.datetime(2026, 11, 14, 11, 20).timestamp()
 
@@ -117,6 +118,7 @@ def main():
             'vis': vs.get('visual', ''), 'vis_txt': vs.get('nota', ''),
             'fix': fixes.get(j), 'pend': pend.get(j, []),
             'man': (E / 'videos' / f'{j}.mp4').exists(), 'lottie': lot, 'r3d': st3,
+            'v2': next((p.parent.parent.name for p in sorted(V2.glob(f'*/approved/{j}.mp4'))), ''),
         })
     OUT.mkdir(parents=True, exist_ok=True)
     stamp = datetime.datetime.now().strftime('%d/%m %H:%M')

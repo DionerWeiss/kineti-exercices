@@ -21,3 +21,6 @@ npm-debug.log*
 
 # Windows
 *:Zone.Identifier
+
+# Validação local (SQLite)
+local/validacao/dados/

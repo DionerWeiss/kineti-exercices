@@ -237,7 +237,7 @@ function open(i, keepPP){
       ${pane(0, 'PocketPhysio', p && p.video ? `../pocketphysio_ref/${p.id}.mp4` : '', ppFoot, i.pp.length ? 'Sem vídeo de referência para este id' : 'Sem referência do PocketPhysio')}
       ${pane(1, 'Manequim', i.man ? `../videos/${i.id}.mp4` : '', '', 'Sem vídeo do manequim')}
       ${pane(2, 'Lottie', lot.video ? `../puppet2d/final/${i.id}.mp4` : '', lotFoot, lot.status === 'não se aplica' ? 'Não se aplica: ' + lot.motivo : 'Lottie ainda não gerado')}
-      ${pane(3, 'Render 3D', i.r3d !== 'sem vídeo' ? `../avatar_man/out/videos_final/${i.id}.mp4` : '', r3Foot, 'Sem render 3D')}
+      ${pane(3, 'Render 3D', i.v2 ? `../kineti_personagem_v2/${i.v2}/approved/${i.id}.mp4` : i.r3d !== 'sem vídeo' ? `../avatar_man/out/videos_final/${i.id}.mp4` : '', i.v2 ? chip('ok', 'personagem novo, aprovado') : r3Foot, 'Sem render 3D')}
     </div>
     <div class="cols">
       <div>

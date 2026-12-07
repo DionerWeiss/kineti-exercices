@@ -119,7 +119,7 @@ textarea{width:100%;min-height:70px;background:var(--soft);border:1px solid var(
 <script src="data.js"></script>
 <script>
 (async function(){
-const D = window.CATALOG || {items:[]};
+const D = window.CATALOG || {items:[]}; D.items = D.items.filter(i => i.v2);   // só os exercícios com vídeo aprovado
 const items = D.items;
 const $ = s => document.querySelector(s);
 const store = {
@@ -236,7 +236,7 @@ function open(i, keepPP){
     <div class="grid" id="grid">
       ${pane(0, 'Manequim', i.man ? `/api/catalogo/video/manequim/${encodeURIComponent(i.id)}` : '', '', 'Sem vídeo do manequim')}
       ${pane(1, 'Lottie', lot.video ? `/api/catalogo/video/lottie/${encodeURIComponent(i.id)}` : '', lotFoot, lot.status === 'não se aplica' ? 'Não se aplica: ' + lot.motivo : 'Lottie ainda não gerado')}
-      ${pane(2, 'Render 3D', i.r3d !== 'sem vídeo' ? `/api/catalogo/video/render3d/${encodeURIComponent(i.id)}` : '', r3Foot, 'Sem render 3D')}
+      ${pane(2, 'Render 3D', i.v2 ? `/api/catalogo/video/personagem2/${encodeURIComponent(i.id)}` : i.r3d !== 'sem vídeo' ? `/api/catalogo/video/render3d/${encodeURIComponent(i.id)}` : '', i.v2 ? chip('ok', 'personagem novo, aprovado') : r3Foot, 'Sem render 3D')}
     </div>
     <div class="cols">
       <div>

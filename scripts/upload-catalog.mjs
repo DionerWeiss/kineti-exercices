@@ -14,6 +14,12 @@ for (const item of catalog.items) for (const [kind, dir, available] of sources) 
   const info = await stat(path);
   jobs.push({ path, key: `catalogo/${kind}/${item.id}.mp4`, size: info.size });
 }
+// personagem v2 aprovado: substitui o Render 3D no catálogo (rota personagem2 -> personagem_v2/)
+for (const item of catalog.items) if (item.v2) {
+  if (!/^[\w-]+$/.test(item.id) || !/^[\w-]+$/.test(item.v2)) throw new Error(`ID inválido: ${item.id}`);
+  const path = `${root}/kineti_personagem_v2/${item.v2}/approved/${item.id}.mp4`;
+  jobs.push({ path, key: `personagem_v2/${item.id}.mp4`, size: (await stat(path)).size });
+}
 if (process.env.CATALOG_RETRY_FILE) {
   const keys = new Set((await readFile(process.env.CATALOG_RETRY_FILE, 'utf8')).split('\n').filter(Boolean));
   for (let i = jobs.length - 1; i >= 0; i--) if (!keys.has(jobs[i].key)) jobs.splice(i, 1);

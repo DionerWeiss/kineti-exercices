@@ -87,6 +87,12 @@ def main():
     elif 'jobs' in man:
         man = man['jobs'] if isinstance(man['jobs'], dict) else {m.get('job'): m for m in man['jobs']}
 
+    # os Lotties saíram de E: na limpeza de 29/11 (continuam no R2): sem a pasta, mantém o que o data.js anterior dizia
+    lottie_antes = {}
+    if not LOTTIE.exists() and (OUT / 'data.js').exists():
+        antes = (OUT / 'data.js').read_text(encoding='utf-8').removeprefix('window.CATALOG=').rstrip().rstrip(';')
+        lottie_antes = {i['id']: i['lottie'] for i in json.loads(antes)['items']}
+
     data = []
     for c in cat['exercises']:
         j = c['slug']
@@ -109,6 +115,7 @@ def main():
                'motivo': lm.get('motivo') or lm.get('reason') or lm.get('limitacao') or ''}
         if jb.get('lib') == 'hand':
             lot['status'], lot['motivo'] = lot['status'] or 'não se aplica', lot['motivo'] or 'close da mão (sem corpo)'
+        lot = lottie_antes.get(j, lot)
         vv, vs = val.get(j) or {}, vis.get(j) or {}
         data.append({
             'id': j, 'nome': c.get('name', j), 'desc': c.get('desc', ''), 'foco': c.get('focus', ''),

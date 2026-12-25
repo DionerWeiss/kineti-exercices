@@ -33,20 +33,21 @@ Configuração completa no [README da raiz](../../README.md). Pontos principais:
   - só convidados (Supabase Auth);
   - `npm run seed` importa o catálogo, e `--videos` sobe os MP4 (idempotente).
 - **Catálogo** (`/catalogo`):
-  - cópia do catálogo comparativo;
-  - cada usuário salva a escolha (`manequim`, `lottie`, `render3d`) e a nota na tabela `catalog_reviews` (migração `supabase/migrations/20261115000000_catalog_reviews.sql`, RLS por usuário);
+  - um vídeo aprovado por vez, sem comparação (25/12), com descrição, notas, Aprovar e Reprovar (reprovar exige nota);
+  - uma linha por vídeo: os exercícios do PP que usam o mesmo vídeo ficam em "Este vídeo também atende";
+  - avaliação por usuário na tabela `catalog_reviews` (`status` e `note`, RLS por usuário; migrações `20261115000000_catalog_reviews.sql` e `20261225000000_catalog_review_status.sql`). A coluna `choice` é da comparação antiga e ficou só como histórico;
   - API em `app/api/catalogo/avaliacoes/route.ts`.
 - **Personagem v2 aprovado (07/12):** o `compare_catalog.py` marca com `v2: <pasta>` todo job que tem `E:\mannequin\kineti_personagem_v2\<pasta>\approved\<job>.mp4`. Nesses:
   - o `upload-catalog.mjs` sobe o vídeo para `personagem_v2/<job>.mp4` no R2 (nada é sobrescrito em `v10/` nem em `catalogo/render3d/`);
-  - a coluna Render 3D abre esse vídeo pela rota `/api/catalogo/video/personagem2/<job>`;
-  - o `sync-catalog.mjs` grava no `catalogo.json` **somente** os exercícios com `v2` (pedido do dono do projeto: o catálogo do app mostra só os aprovados, e só o vídeo aprovado). O catálogo local em `E:\mannequin\catalogo` continua completo.
+  - a página abre esse vídeo pela rota `/api/catalogo/video/personagem2/<job>`;
+  - o `sync-catalog.mjs` grava no `catalogo.json` **somente** os vídeos com `v2`, um registro por vídeo (pedido do dono do projeto: o catálogo do app mostra só os aprovados, e só o vídeo aprovado). O catálogo local em `E:\mannequin\catalogo` continua completo.
   - Para publicar novos aprovados: mover para `approved`, rodar o `compare_catalog.py` (comando da v11 acima) e os quatro comandos abaixo.
 - **Atualizar o catálogo do app** depois de regenerar o local:
   ```bash
   cp /mnt/e/mannequin/catalogo/data.js public/catalogo/data.js
   node scripts/sync-catalog.mjs                                    # -> app/(app)/catalogo/catalogo.json
-  node --env-file=.env.local scripts/upload-catalog.mjs --dry-run  # vídeos para o R2 (CATALOG_VIDEO_ROOT, padrão /mnt/e/mannequin)
-  node --env-file=.env.local scripts/upload-catalog.mjs
+  node --env-file=.env.local scripts/upload-catalog.mjs --aprovados --dry-run  # vídeos para o R2 (CATALOG_VIDEO_ROOT, padrão /mnt/e/mannequin)
+  node --env-file=.env.local scripts/upload-catalog.mjs --aprovados
   ```
   `public/catalogo/index.html` é uma cópia adaptada a `/api/catalogo`. Mudanças no `compare_catalog.html` não chegam lá sozinhas.
 - Next.js 16 com mudanças que quebram compatibilidade. Leia `node_modules/next/dist/docs/` antes de mexer no app (veja `AGENTS.md`).

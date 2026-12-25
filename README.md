@@ -65,17 +65,18 @@ O seed é idempotente: atualiza os exercícios existentes, só envia arquivos qu
 - `SUPABASE_SERVICE_ROLE_KEY` só é usada pelo `scripts/seed.mjs`. O app usa a chave publishable e respeita o RLS.
 - Ao distribuir os vídeos do manequim, mantenha o aviso de copyright MIT do desk-break.
 
-## Catálogo comparativo
+## Catálogo
 
-O catálogo em `/catalogo` compara os vídeos de manequim, Lottie e render 3D. Cada usuário autenticado salva sua escolha e nota no Supabase. Aplique a migração `20261115000000_catalog_reviews.sql` antes de usar a página.
+O catálogo em `/catalogo` mostra os vídeos aprovados do personagem v2, um por vez, com descrição, notas e os botões **Aprovar** e **Reprovar** (reprovar exige nota). Cada usuário autenticado tem a própria avaliação, salva em `catalog_reviews`. Aplique as migrações `20261115000000_catalog_reviews.sql` e `20261225000000_catalog_review_status.sql` antes de usar a página.
 
-A lista apresenta os 1.223 exercícios atendidos pelos 688 vídeos, agrupando registros PocketPhysio com o mesmo nome e vídeo. Exercícios que compartilham um vídeo também compartilham a escolha e a nota desse vídeo, preservando as avaliações existentes. O catálogo é gerado a partir de `public/catalogo/data.js`, `tool/mannequin/catalog.json` e `research/pocketphysio/exercicios.json`.
+Cada vídeo aparece uma única vez. Os exercícios do PocketPhysio atendidos pelo mesmo vídeo ficam em "Este vídeo também atende" e também são encontrados na busca. A página lê `app/(app)/catalogo/catalogo.json`, gerado a partir de `public/catalogo/data.js` e `tool/mannequin/catalog.json`.
 
-Para enviar os vídeos descritos no catálogo ao R2, configure as variáveis R2 de `.env.local` e execute:
+Para publicar novos aprovados, regenere o catálogo ([docs/pipeline/10](docs/pipeline/10-catalogo-e-app.md)), copie `E:\mannequin\catalogo\data.js` para `public/catalogo/data.js` e execute:
 
 ```bash
-node --env-file=.env.local scripts/upload-catalog.mjs --dry-run
-node --env-file=.env.local scripts/upload-catalog.mjs
+node scripts/sync-catalog.mjs
+node --env-file=.env.local scripts/upload-catalog.mjs --aprovados --dry-run
+node --env-file=.env.local scripts/upload-catalog.mjs --aprovados
 ```
 
-Por padrão, os arquivos são lidos de `/mnt/e/mannequin`; defina `CATALOG_VIDEO_ROOT` para usar outro caminho. O script verifica os objetos existentes e pode ser executado novamente após uma interrupção. `public/catalogo/data.js` é uma cópia dos dados gerados em `E:\mannequin\catalogo\data.js`; atualize-a ao regenerar o catálogo, execute `node scripts/sync-catalog.mjs` para atualizar a página Next.js e execute o envio novamente.
+Os arquivos são lidos de `/mnt/e/mannequin`; defina `CATALOG_VIDEO_ROOT` para usar outro caminho. O envio pula o que já está igual no R2 e pode ser repetido após uma interrupção. Sem `--aprovados`, ele também envia os vídeos de manequim, Lottie e render 3D da comparação antiga (os Lotties não estão mais em `E:`, então esse modo falha sem eles).
